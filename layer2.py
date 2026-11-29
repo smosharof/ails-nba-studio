@@ -19,7 +19,6 @@ something, so what will happen is known in advance.
 
 Run:  python3 -I layer2.py
 """
-import json
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -30,6 +29,7 @@ import pandas as pd
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import common  # noqa: E402
 import compliance  # noqa: E402
+import explain  # noqa: E402
 
 CHANNELS = ["call", "email", "digital"]
 BUDGET_PCT = 0.30          # contact at most 30% of HCPs (significant region of the budget curve)
@@ -39,7 +39,7 @@ MIN_UPLIFT = 0.0           # never contact on non-positive expected uplift
 OUT_COLS = ["hcp_id", "scoring_week", "model_version", "cluster", "segment", "priority_rank",
             "contact_flag", "model_channel", "final_channel", "substituted_from", "blocked_reason",
             "final_uplift", "uplift_call", "uplift_email", "uplift_digital", "rationale",
-            "message_guidance", "evidence_pmid", "evidence_title", "compliance_ok",
+            "why_short", "why_now", "message_guidance", "evidence_pmid", "evidence_title", "compliance_ok",
             "compliance_note", "generated_at"]
 # Everything a downstream user could see change (generated_at is excluded on purpose).
 COMPARE_COLS = [c for c in OUT_COLS if c not in ("hcp_id", "generated_at", "evidence_title")]
@@ -61,21 +61,6 @@ def blocked_channels(row):
     return b
 
 
-def load_overrides():
-    """Demo-only overrides (nba.demo_overrides). Returns {} when the table is absent or empty."""
-    try:
-        rows = common.bq_query("SELECT key, value FROM nba.demo_overrides")
-    except Exception:
-        return {}
-    out = {}
-    for r in rows:
-        try:
-            out[r["key"]] = json.loads(r["value"])
-        except Exception:
-            pass
-    return out
-
-
 def read_inputs():
     """Layer 1 output + each HCP's LATEST contact history and consent (latest row per HCP, not latest week)."""
     rec = common.bq_df("SELECT * FROM nba.recommendations ORDER BY hcp_id")
@@ -83,16 +68,26 @@ def read_inputs():
     hist = common.bq_df(
         "SELECT hcp_id, calls_4w, emails_4w, digital_4w, last_action, weeks_since_call, segment, email_consent "
         "FROM nba.uplift_train QUALIFY ROW_NUMBER() OVER (PARTITION BY hcp_id ORDER BY week DESC) = 1")
-    return rec.merge(hist, on="hcp_id", how="left").sort_values("hcp_id").reset_index(drop=True)
+    # Facts used to explain each recommendation (nothing here feeds the model): who the HCP is, how they engaged in 2025,
+    # and which channel they say they prefer.
+    who = common.bq_df("SELECT hcp_id, region, specialty, practice_setting FROM nba.raw_hcp_master")
+    eng = common.bq_df(
+        "SELECT hcp_id, SAFE_DIVIDE(SUM(emails_opened), NULLIF(SUM(emails_sent), 0)) AS open_rate_2025, "
+        "AVG(web_visits) AS web_visits_mo_2025 FROM nba.raw_hcp_monthly WHERE CAST(month AS STRING) < '2026' GROUP BY hcp_id")
+    aff = common.bq_df(
+        "SELECT hcp_id, ARRAY_AGG(channel ORDER BY affinity DESC LIMIT 1)[OFFSET(0)] AS top_affinity "
+        "FROM nba.raw_channel_affinity WHERE affinity IS NOT NULL GROUP BY hcp_id")
+    df = rec.merge(hist, on="hcp_id", how="left")
+    for extra in (who, eng, aff):
+        df = df.merge(extra, on="hcp_id", how="left")
+    return df.sort_values("hcp_id").reset_index(drop=True)
 
 
-def compute(budget_pct: float = BUDGET_PCT, refresh_reference: bool = False, overrides=None):
+def compute(budget_pct: float = BUDGET_PCT, refresh_reference: bool = False):
     """Build the full Layer 2 output in memory. Returns (out_df, meta). Writes nothing."""
     ref = compliance.fetch_public_reference(force=refresh_reference)
     claim = ref["approved_claim"]
     evid = ref.get("evidence", [])
-    overrides = load_overrides() if overrides is None else overrides
-    claim_ov = overrides.get("claim_override")          # {"channel": ..., "claim": ...} (demo only)
 
     df = read_inputs()
     n = len(df)
@@ -130,7 +125,7 @@ def compute(budget_pct: float = BUDGET_PCT, refresh_reference: bool = False, ove
                                                           "none", "none (below budget)")
 
     # Rationale, pre-approved message, evidence, compliance check.
-    rationale, msg, pmid, etitle, ok, note = [], [], [], [], [], []
+    rationale, why_short, why_now, msg, pmid, etitle, ok, note = [], [], [], [], [], [], [], []
     for r in df.itertuples():
         e = evid[int(r.cluster) % len(evid)] if evid else {"pmid": "", "title": ""}
         if r.contact_flag:
@@ -139,24 +134,28 @@ def compute(budget_pct: float = BUDGET_PCT, refresh_reference: bool = False, ove
                   f"(score {r.final_uplift:.2f}; the ranking is informative but only moderately stable, and the absolute size is overstated). "
                   f"Segment: {r.segment}. "
                   f"Comparator-class context, not GLUCOREN-specific (PubMed {e['pmid']}): {e['title']}.")
-            # DEMO ONLY: an unsafe wording override for one channel, to show the compliance filter failing closed.
-            use = claim_ov["claim"] if claim_ov and r.final_channel == claim_ov["channel"] else claim
-            mt = compliance.talking_point(use, r.final_channel)
+            mt = compliance.talking_point(claim, r.final_channel)
             good, nt = compliance.check_text(mt, claim)          # always checked against the APPROVED claim
             good2, nt2 = compliance.check_text(rt, claim, require_claim=False)
-            ok.append(bool(good and good2))
-            note.append("; ".join(x for x in [nt if not good else "", nt2 if not good2 else ""] if x) or "pass")
+            ws, wn = explain.explain(r._asdict(), cutoff)
+            good3, nt3 = compliance.check_text(wn, claim, require_claim=False)
+            ok.append(bool(good and good2 and good3))
+            note.append("; ".join(x for x in [nt if not good else "", nt2 if not good2 else "", nt3 if not good3 else ""] if x) or "pass")
         else:
             why = r.blocked_reason if isinstance(r.blocked_reason, str) and r.blocked_reason.strip() else None
             rt = "No contact this period: " + (why or "no channel with positive expected uplift")
             mt, good, nt = "", True, "n/a (no message)"
+            ws, wn = "", ""
             ok.append(True)
             note.append(nt)
         rationale.append(rt.strip())
+        why_short.append(ws)
+        why_now.append(wn)
         msg.append(mt)
         pmid.append(e["pmid"] if r.contact_flag else "")
         etitle.append(e["title"] if r.contact_flag else "")
     df["rationale"], df["message_guidance"] = rationale, msg
+    df["why_short"], df["why_now"] = why_short, why_now
     df["evidence_pmid"], df["evidence_title"] = pmid, etitle
     df["compliance_ok"], df["compliance_note"] = ok, note
     held = ~df.compliance_ok & df.contact_flag                   # fail closed: withhold the contact
@@ -165,8 +164,7 @@ def compute(budget_pct: float = BUDGET_PCT, refresh_reference: bool = False, ove
     df["generated_at"] = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
 
     out = df.sort_values("priority_rank")[OUT_COLS].reset_index(drop=True)
-    meta = {"claim_source": ref.get("claim_source"), "claim_override_active": bool(claim_ov),
-            "claim_override_channel": claim_ov["channel"] if claim_ov else None}
+    meta = {"claim_source": ref.get("claim_source")}
     return out, meta
 
 
@@ -176,7 +174,7 @@ def publish(out: pd.DataFrame):
     common.bq_query(
         "CREATE OR REPLACE VIEW nba.v_recommendations AS SELECT hcp_id, priority_rank, contact_flag, "
         "final_channel, model_channel, substituted_from, blocked_reason, final_uplift, cluster, segment, "
-        "rationale, message_guidance, evidence_pmid, compliance_ok, model_version, scoring_week "
+        "rationale, why_short, why_now, message_guidance, evidence_pmid, compliance_ok, model_version, scoring_week "
         "FROM nba.recommendations_final")
 
 
@@ -192,12 +190,13 @@ def summarize(out: pd.DataFrame, meta=None):
         "compliance_failures": int((~out.compliance_ok).sum()),
         "contacts_withheld_by_compliance": int(held.sum()),
         "claim_source": meta.get("claim_source"),
-        "claim_override_active": meta.get("claim_override_active", False),
     }
 
 
 def _norm(df: pd.DataFrame) -> pd.DataFrame:
-    d = df.set_index("hcp_id")[COMPARE_COLS].copy()
+    # A column the published table does not have yet (after a schema change) reads as empty, so it shows up as a change
+    # instead of crashing the comparison.
+    d = df.set_index("hcp_id").reindex(columns=COMPARE_COLS).copy()
     for c in d.columns:
         if d[c].dtype.kind == "f":
             d[c] = d[c].round(5)

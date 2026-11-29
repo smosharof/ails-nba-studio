@@ -6,7 +6,7 @@ Short write-ups of decisions and incidents behind the console. The README is the
 
 BigQuery allows only about 5 table-changing operations per 10 seconds per table, and it counts DDL even when the table already exists. `demo.ensure_tables()` ran on every status or options load, so a burst of page loads (two windows, refresh on focus, polling during a run) made the status card fail with "Job exceeded rate limits: Your table exceeded quota for table update operations".
 
-Fix: create `nba.demo_changes` and `nba.demo_overrides` once per server process (nothing ever drops them), and make a failed background refresh keep the status card as it was instead of replacing it with the error. Tests: `test_demo_ensure.py`.
+Fix: create `nba.demo_changes` once per server process (nothing ever drops it), and make a failed background refresh keep the status card as it was instead of replacing it with the error. Tests: `test_demo_ensure.py`.
 
 ## Re-attaching to a run
 
@@ -14,7 +14,7 @@ Runs live in the server's memory, not in the page. `/api/state` reports `active_
 
 ## The "Recommendations have pending changes" rule
 
-The status card has two lines. **Model** answers Layer 1's question: has the model seen the latest outcomes? **Recommendations** answers Layer 2's: it shows *pending changes* when a source table Layer 2 reads (any `raw_*` table, or the wording overrides) was modified after both the last publish of `recommendations_final` and the last time Layer 2's gate looked (`run_log`, step `layer2_gate`; a gate that decided SKIP counts as having looked, so a harmless change doesn't leave a warning stuck).
+The status card has two lines. **Model** answers Layer 1's question: has the model seen the latest outcomes? **Recommendations** answers Layer 2's: it shows *pending changes* when a source table Layer 2 reads (any `raw_*` table) was modified after both the last publish of `recommendations_final` and the last time Layer 2's gate looked (`run_log`, step `layer2_gate`; a gate that decided SKIP counts as having looked, so a harmless change doesn't leave a warning stuck).
 
 It is a metadata check (`workflow.recs_freshness`, pure rule in `recs_status`, tests in `test_recs_freshness.py`). It does not recompute Layer 2, so it means "the source data changed", not "N recommendations will change". Preview gives the exact answer.
 
@@ -24,7 +24,7 @@ The gear and "Manage in Admin" open Admin in a named window (`nba-admin`). Each 
 
 ## Hidden tables
 
-The console lists and previews tables of the `nba` dataset, except `run_log`, `demo_changes` and `demo_overrides` (`workflow.HIDDEN_TABLES`). The server omits them from the list and refuses their previews, so hiding does not depend on the page. If a sensitive table were ever un-hidden, previews would still select only whitelisted columns (`RESTRICTED_TABLES`). Views report 0 rows in BigQuery metadata, so row counts for views are queried.
+The console lists and previews tables of the `nba` dataset, except `run_log` and `demo_changes` (`workflow.HIDDEN_TABLES`). The server omits them from the list and refuses their previews, so hiding does not depend on the page. If a sensitive table were ever un-hidden, previews would still select only whitelisted columns (`RESTRICTED_TABLES`). Views report 0 rows in BigQuery metadata, so row counts for views are queried.
 
 ## Checking answers before they are shown
 
@@ -49,3 +49,18 @@ The first live runs were worth more than the offline tests:
 - **A transient model-service error** surfaced once as a failed answer. `common.gemini` now retries once on 429 and 5xx.
 
 Last full run: 26 of 26 passed (21 judged "supported", 5 refusals that skip the judge, 0 blocked). Results vary a little between runs because the model is not deterministic, so treat the golden set as a regression signal, not a proof. It checks facts computed from the live data; it is not a human review of every possible question.
+
+## The field rep's view (added Nov 29, 2026)
+
+The Professor's feedback was that the Recommender (a chat) gives field reps little reason to come back. We kept the chat and added a weekly list.
+
+- **Two views, one tab.** The Recommender opens on *This week's list* and has *Ask* beside it. Squeezing a table into the chat page would have crowded both, so the chat is unchanged and simply sits behind a switch. A layout sketch was reviewed before any build.
+- **Reasons are templates, not generated text.** `explain.py` fills fixed sentences from fields we hold (recent touches, weeks since the last call, 2025 email opens and site visits, channel preference). A model writing 1,800 explanations would cost calls every week and could invent a "recent email", which the data cannot support: it holds no email text, call notes or dates. Every figure in a reason can be traced to a table, and the answer checker can verify it when the chat repeats it. The channel preference is shown only when it supports the recommended channel; the first draft showed "responds most to webinars" beside a call recommendation, which only invites questions. The first draft also ended every reason with the same sentence about the model's expectation; that was removed.
+- **Reps and targets are simulated.** The data has no reps or targets. One simulated rep per region and one shared monthly target let the progress line work, and the page says so once, in the description under the switch (the CSV header also says "rep (simulated)", because a file travels without the page). In production both come from the CRM and the app would join them.
+- **Done marks are an event log.** Ticking or unticking appends a row to `nba.rep_activity` and the latest row per HCP and week wins, so there are no UPDATE or DELETE statements (BigQuery rations those per table, the cause of an earlier incident). A BigQuery table is also limited to about 1,500 modifications a day, which is plenty for a demo and would need a different store at scale.
+- **Who can write.** Marking done is open to every signed-in user, because it is what field reps do, but it is same-origin JSON only, rate limited, and audited with the person's email. Everything operator-only stays operator-only. The table holds email addresses, so it is hidden from Browse Data like `run_log`.
+- **A comparison that tolerated a schema change.** Adding the two reason columns made `layer2.diff()` crash when the published table lacked them, which would have broken Gate 2 on the next run. A missing column now reads as empty and shows up as a change. Test: `test_layer2_diff.py`.
+- **The published change was exactly the reasons.** The dry run before publishing showed 1,800 changed HCPs, all contacts, and zero changes to channel, contact flag, message, score or model.
+- **Only calls are the rep's to tick off.** A "Done" box on every row implied the rep acts on every channel. A call is the rep's own task; email is sent by Marketing Cloud (with approved copy, only for HCPs with consent) and digital reaches the HCP through the agency. Those rows now show who carries them out in place of a checkbox, the server refuses a done mark on them, progress counts calls only (the rep's outreach target), and the export for each channel is labelled as the handoff file. The point of showing them at all is one decision source: the same ranking, caps and consent rules govern every channel, so marketing and agency activity does not pile on top of a rep's calls. Companies differ here (some have reps send approved email from the CRM), so this matches a Marketing Cloud setup. In production the handoff would be an integration and the "sent" status would come back from those systems; the CSV is a stand-in.
+- **The description follows the view.** The old intro described only the chat and said the tab "cannot change anything", which stopped being true when the list gained done marks. There is now one short line for both views and a description under the switch that changes with it.
+

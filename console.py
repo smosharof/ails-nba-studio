@@ -2,11 +2,12 @@
 """Agent 1 Console: a small web UI to demo the workflow (private; reach it through the Cloud Run proxy).
 
   * shows data freshness and what is published
-  * applies reversible demo changes to the source data (options A, B, C, E) and resets them
+  * applies reversible demo changes to the source data (consent withdrawal, rewind the model) and resets them
+  * gives field reps this week's contact list, a CSV of it, and a way to mark contacts done (fieldview.py)
   * previews what the next run will do (both gates, dry run, nothing published)
   * runs Agent 1 in 'stepper' mode (pauses at the gates) or 'auto' mode, with a live trace
 
-Standard-library HTTP server; the work is done by workflow.py and demo.py.
+Standard-library HTTP server; the work is done by workflow.py, demo.py and fieldview.py.
 Local:  python3 -I console.py     (then open http://localhost:8081; listens on 127.0.0.1 only)
 """
 import html
@@ -23,6 +24,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import agent2  # noqa: E402  (the chat: fixed, validated, read-only queries)
 import common  # noqa: E402
 import demo  # noqa: E402
+import fieldview  # noqa: E402
 import webauth  # noqa: E402
 import workflow  # noqa: E402
 
@@ -78,16 +80,12 @@ def api_state(user=None):
 
 def api_inject(body):
     opt = body.get("option")
-    if opt in ("A", "B", "C"):
+    if opt == "consent":
         why = _busy(allow_when_waiting=True)
         if why:
             return 409, {"error": why}
-        if opt == "A":
-            return 200, demo.inject_frequency_cap(body.get("hcp_id"), body.get("calls", 3))
-        if opt == "B":
-            return 200, demo.inject_consent_withdrawal(body.get("hcp_id"))
-        return 200, demo.inject_unsafe_claim(body.get("channel"))
-    if opt == "E":
+        return 200, demo.inject_consent_withdrawal(body.get("hcp_id"))
+    if opt == "rewind":
         why = _busy()
         if why:
             return 409, {"error": why}
@@ -104,6 +102,9 @@ MUTATE_LIMIT, MUTATE_WINDOW = 60, 600       # change-making requests per user pe
 ASK_LIMIT, ASK_WINDOW = 20, 600             # chat questions per user per 10 minutes (each can cost several Gemini calls)
 MAX_QUESTION = 1000
 TABLE_LIMIT, TABLE_WINDOW = 60, 600          # table previews per user per 10 minutes
+WEEK_LIMIT, WEEK_WINDOW = 120, 600           # contact-list loads per user per 10 minutes
+CSV_LIMIT, CSV_WINDOW = 10, 600              # CSV downloads per user per 10 minutes
+DONE_LIMIT, DONE_WINDOW = 300, 600           # done / not done marks per user per 10 minutes
 
 
 def audit(user, action, detail):
@@ -121,7 +122,7 @@ class H(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):   # never log query strings (one-time sign-in codes)
         print(f"{self.command} {self.path.split('?')[0]} {args[1] if len(args) > 1 else ''}", flush=True)
 
-    def _send(self, code, obj, ctype="application/json", cookies=(), location=None):
+    def _send(self, code, obj, ctype="application/json", cookies=(), location=None, headers=()):
         data = obj.encode() if isinstance(obj, str) else json.dumps(obj, default=str).encode()
         self.send_response(code)
         self.send_header("Content-Type", ctype)
@@ -135,6 +136,8 @@ class H(BaseHTTPRequestHandler):
             self.send_header("Location", location)
         for c in cookies:
             self.send_header("Set-Cookie", c)
+        for k, v in headers:
+            self.send_header(k, v)
         self.end_headers()
         self.wfile.write(data)
 
@@ -169,6 +172,17 @@ class H(BaseHTTPRequestHandler):
                 return False
         return True
 
+    def _done_ok(self, user):
+        """Marking a contact done is open to every signed-in user (it is what field reps do), with same-origin JSON and a rate limit."""
+        if REQUIRE_LOGIN:
+            if not webauth.origin_ok(self.headers):
+                self._send(403, {"error": "bad origin or content type"})
+                return False
+            if not webauth.rate_ok(user, "done", DONE_LIMIT, DONE_WINDOW):
+                self._send(429, {"error": "too many marks, please wait a few minutes"})
+                return False
+        return True
+
     def _body(self):
         if "application/json" not in self.headers.get("Content-Type", ""):
             raise ValueError("JSON required")
@@ -194,6 +208,18 @@ class H(BaseHTTPRequestHandler):
                 return self._send(200, demo.options())
             if p == "/api/datasets":
                 return self._send(200, workflow.datasets_status())
+            if p in ("/api/week", "/api/week.csv"):
+                kind, lim, win = ("csv", CSV_LIMIT, CSV_WINDOW) if p.endswith(".csv") else ("week", WEEK_LIMIT, WEEK_WINDOW)
+                if REQUIRE_LOGIN and not webauth.rate_ok(user, kind, lim, win):
+                    return self._send(429, {"error": "too many requests, please wait a few minutes"})
+                try:
+                    if p.endswith(".csv"):
+                        audit(user, "download_week", {"rep": query.get("rep"), "channel": query.get("channel")})
+                        return self._send(200, fieldview.csv_text(query.get("rep"), query.get("channel")), "text/csv; charset=utf-8",
+                                          headers=[("Content-Disposition", f'attachment; filename="{fieldview.csv_filename(query.get("channel"))}"')])
+                    return self._send(200, fieldview.week(query.get("rep"), query.get("channel"), query.get("offset"), query.get("limit")))
+                except ValueError as e:
+                    return self._send(400, {"error": str(e)})
             if p == "/api/table":
                 if REQUIRE_LOGIN and not webauth.rate_ok(user, "table", TABLE_LIMIT, TABLE_WINDOW):
                     return self._send(429, {"error": "too many previews, please wait a few minutes"})
@@ -228,6 +254,20 @@ class H(BaseHTTPRequestHandler):
                 rv = res.get("review") or {}
                 if rv.get("blocked"):
                     audit(user, "ask_blocked", {"reason": rv.get("reason"), "ids": rv.get("unknown_ids"), "issues": rv.get("issues")})
+                return self._send(200, res)
+            except (ValueError, KeyError) as e:
+                return self._send(400, {"error": str(e)[:300]})
+            except Exception as e:  # noqa: BLE001
+                return self._send(500, {"error": str(e)[:300]})
+        if p == "/api/done":
+            if not self._done_ok(user):
+                return
+            try:
+                body = self._body()
+                if not isinstance(body.get("done"), bool):
+                    return self._send(400, {"error": "done must be true or false"})
+                res = fieldview.mark_done(body.get("hcp_id"), body["done"], user)
+                audit(user, "mark_done", {"hcp_id": res["hcp_id"], "done": res["done"]})
                 return self._send(200, res)
             except (ValueError, KeyError) as e:
                 return self._send(400, {"error": str(e)[:300]})
@@ -285,6 +325,7 @@ PAGE = (Path(__file__).resolve().parent / "console_page.html").read_text()
 
 if __name__ == "__main__":
     demo.ensure_tables()
+    fieldview.ensure_table()
     port = int(os.environ.get("PORT", "8081"))
     # SECURITY: the console has no login and can change data using the caller's credentials, so it listens on
     # loopback only. The deployed container sets NBA_BIND=0.0.0.0 because Cloud Run IAM protects it there.

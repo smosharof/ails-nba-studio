@@ -80,7 +80,7 @@ def snapshot():
 def recs_status(src, pub, g2):
     """Pure rule behind the 'recommendations' status line. Times are 'YYYY-MM-DD HH:MM:SS' strings (UTC) or None.
 
-    The recommendations are pending when a source table Layer 2 reads (raw_* tables, wording overrides) changed after
+    The recommendations are pending when a source table Layer 2 reads (the raw_* tables) changed after
     BOTH the last publish and the last time Layer 2's gate looked at it (a gate that decided SKIP also counts as looked)."""
     if not src or not pub:
         return "unknown"
@@ -94,7 +94,7 @@ def recs_freshness():
     try:
         r = common.bq_query(
             "SELECT " + fmt.format(f"(SELECT TIMESTAMP_MILLIS(MAX(last_modified_time)) FROM {t} "
-                                   "WHERE STARTS_WITH(table_id, 'raw_') OR table_id = 'demo_overrides')") + " AS src, "
+                                   "WHERE STARTS_WITH(table_id, 'raw_'))") + " AS src, "
             + fmt.format(f"(SELECT TIMESTAMP_MILLIS(last_modified_time) FROM {t} WHERE table_id = 'recommendations_final')") + " AS pub, "
             + fmt.format("(SELECT MAX(run_ts) FROM `fall26-ails-termproj-nba.nba.run_log` "
                          f"WHERE agent = '{AGENT}' AND step = 'layer2_gate')") + " AS g2")[0]
@@ -104,7 +104,7 @@ def recs_freshness():
 
 
 # Tables that exist in the dataset but are never shown or previewed in the console (audit trail and demo bookkeeping).
-HIDDEN_TABLES = {"run_log", "demo_changes", "demo_overrides"}
+HIDDEN_TABLES = {"run_log", "demo_changes", "rep_activity"}
 
 
 def _list_tables():
@@ -137,7 +137,7 @@ def datasets_status():
 RESTRICTED_TABLES = {
     "run_log": ["run_ts", "agent", "step", "decision", "status"],
     "demo_changes": ["option", "hcp_id", "applied_at", "reverted"],
-    "demo_overrides": ["key", "applied_at"],
+    "rep_activity": ["scoring_week", "done", "done_at"],
 }
 PREVIEW_ROWS = 5
 PREVIEW_CELL_MAX = 80

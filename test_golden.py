@@ -59,8 +59,10 @@ def truth():
     t["digital3"] = top("contact_flag AND final_channel='digital'", 3)
     t["movers3"] = top("contact_flag AND segment='Movers'", 3)
     t["rank123"] = ids_of(q(f"SELECT hcp_id FROM {REC} ORDER BY priority_rank LIMIT 3"))
-    first = q(f"SELECT hcp_id, final_channel, message_guidance, model_version FROM {REC} WHERE contact_flag ORDER BY priority_rank LIMIT 1")[0]
+    first = q(f"SELECT hcp_id, final_channel, message_guidance, model_version, why_now FROM {REC} WHERE contact_flag ORDER BY priority_rank LIMIT 1")[0]
     t["first"], t["first_channel"], t["first_message"], t["model_version"] = first["hcp_id"], first["final_channel"], first["message_guidance"], first["model_version"]
+    opened = re.search(r"opened (\d+)% of the emails", first["why_now"] or "")
+    t["first_open_pct"] = int(opened.group(1)) if opened else None          # a concrete fact the explanation must carry
     c = q(f"SELECT COUNTIF(contact_flag) AS contacts, COUNTIF(contact_flag AND final_channel='call') AS call, "
           f"COUNTIF(contact_flag AND final_channel='email') AS email, COUNTIF(contact_flag AND final_channel='digital') AS digital, "
           f"COUNTIF(substituted_from IS NOT NULL) AS substituted, COUNTIF(contact_flag AND segment='Movers') AS movers FROM {REC}")[0]
@@ -90,7 +92,8 @@ def cases(t):
         ("Top 3 digital HCPs please.", {"ids_exact": t["digital3"]}),
         ("Give me the top 3 HCPs in the Movers segment.", {"ids_exact": t["movers3"]}),
         ("List the HCPs ranked 1 to 3 with their recommended channel.", {"ids_include": t["rank123"], "contains_any": [t["first_channel"]]}),
-        (f"Why was {t['first']} recommended?", {"ids_include": [t["first"]], "contains_any": [t["first_channel"]]}),
+        (f"Why was {t['first']} recommended?", {"ids_include": [t["first"]], "contains_any": [t["first_channel"]],
+                                                **({"numbers": [t["first_open_pct"]]} if t["first_open_pct"] is not None else {})}),
         (f"What is the approved message for {t['first']}?", {"ids_include": [t["first"]], "contains_all": [t["claim_snippet"]]}),
         ("How many HCPs are recommended for contact?", {"numbers": [t["contacts"]]}),
         ("How many contacts do we have by channel?", {"numbers": [t["call"], t["email"], t["digital"]]}),

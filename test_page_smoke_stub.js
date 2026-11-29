@@ -11,14 +11,26 @@ window.addEventListener('unhandledrejection', function(e){ window.__errs.push('r
   var routes = {
     '/api/state': function(){ window.__stateCalls=(window.__stateCalls||0)+1; if(window.__stateFail) return {__status:500,error:'Job exceeded rate limits'}; return {state:{layer1_model_version:'v2-thru-2026-06-29',model_cutoff:'2026-06-29',latest_outcome_week:'2026-06-29',new_outcome_weeks:0,outcome_weeks_total:26},
         published:{model_version:'v2-thru-2026-06-29',contacts:1800,call:807,email:262,digital:731,substituted:725,compliance_failures:0,withheld:0,hcps:6000},
-        demo:window.__demo?{changes:[{option:'A',hcp_id:'H104623'}],overrides:[]}:{changes:[],overrides:[]},busy:window.__busy||null,rules:{min_new_weeks:2},operator:window.__operator!==false,active_run:window.__active||null,recs:window.__recsPending?{status:'pending',published_at:'2026-11-14 23:46:16',source_changed_at:'2026-11-15 21:26:52'}:{status:'current',published_at:'2026-11-14 23:46:16',source_changed_at:'2026-11-14 23:00:00'}}; },
-    '/api/options': function(){ if(window.__optsFail) return {__status:500,error:'Job exceeded rate limits'}; var o={}; ['A','B'].forEach(function(k){ o[k]=Object.assign(opt(k+'. Option','Layer 2','what','expect'),{candidates:[{hcp_id:'H100001',priority_rank:1,segment:'Movers'},{hcp_id:'H100002',priority_rank:2,segment:'Core'}]}); });
-        o.C=Object.assign(opt('C. Option','Layer 2','what','expect'),{channels:[{channel:'digital',contacts:731},{channel:'call',contacts:807}]});
-        o.E=Object.assign(opt('E. Option','Layer 1','what','expect'),{choices:[{weeks_back:1,model_cutoff:'2026-06-22',new_outcome_weeks:1,gate1:'HOLD'},{weeks_back:4,model_cutoff:'2026-06-01',new_outcome_weeks:4,gate1:'RETRAIN'}]}); return o; },
+        demo:window.__demo?{changes:[{option:'consent',hcp_id:'H104623'}]}:{changes:[]},busy:window.__busy||null,rules:{min_new_weeks:2},operator:window.__operator!==false,active_run:window.__active||null,recs:window.__recsPending?{status:'pending',published_at:'2026-11-14 23:46:16',source_changed_at:'2026-11-15 21:26:52'}:{status:'current',published_at:'2026-11-14 23:46:16',source_changed_at:'2026-11-14 23:00:00'}}; },
+    '/api/options': function(){ if(window.__optsFail) return {__status:500,error:'Job exceeded rate limits'}; var o={};
+        o.consent=Object.assign(opt('I. Option','Layer 2','what','expect'),{candidates:[{hcp_id:'H100001',priority_rank:1,segment:'Movers'},{hcp_id:'H100002',priority_rank:2,segment:'Core'}]});
+        o.rewind=Object.assign(opt('II. Option','Layer 1','what','expect'),{choices:[{weeks_back:1,model_cutoff:'2026-06-22',new_outcome_weeks:1,gate1:'HOLD'},{weeks_back:4,model_cutoff:'2026-06-01',new_outcome_weeks:4,gate1:'RETRAIN'}]}); return o; },
     '/api/datasets': function(){ return tables.map(function(t,i){ return {table_id:t,row_count:i*1000,last_modified:'2026-11-14 23:46:00'}; }); },
-    '/api/table': function(u){ var n=decodeURIComponent((u.split('name=')[1]||'')); var restricted=['run_log','demo_changes','demo_overrides'].indexOf(n)>=0;
+    '/api/table': function(u){ var n=decodeURIComponent((u.split('name=')[1]||'')); var restricted=['run_log','demo_changes'].indexOf(n)>=0;
         return {table:n,columns:restricted?['run_ts','agent','step']:cols,rows:[1,2,3,4,5].map(function(i){ return (restricted?['run_ts','agent','step']:cols).map(function(c){ return c+'_'+i; }); }),restricted:restricted,note:restricted?'Sensitive columns are hidden for this table.':null}; },
     '/api/inject': function(){ return {summary:'Applied.'}; },
+    '/api/week': function(u){ window.__weekCalls=(window.__weekCalls||[]); window.__weekCalls.push(u);
+        if(window.__weekFail) return {__status:500,error:'warehouse unavailable'};
+        var q={}; (u.split('?')[1]||'').split('&').forEach(function(p){ var kv=p.split('='); if(kv[0]) q[kv[0]]=decodeURIComponent((kv[1]||'').replace(/\+/g,' ')); });
+        var by={call:'Rep',email:'Marketing Cloud',digital:'Agency'};
+        var all=[['H100001',1,'call','Movers','Midwest','Rep 1 (Midwest)',true],['H100002',2,'digital','Core','West','Rep 5 (West)',false],['H100003',3,'email','Long tail','South','Rep 3 (South)',false],
+                 ['H100004',4,'call','Movers','Midwest','Rep 1 (Midwest)',false],['H100005',5,'call','Core','Northeast','Rep 2 (Northeast)',false]].map(function(a){ return {hcp_id:a[0],rank:a[1],channel:a[2],by:by[a[2]],segment:a[3],region:a[4],rep:a[5],
+            short:a[3]+'; 3 wk since last call; opens 43% of emails',why:'Reason for '+a[0]+'. In the last 4 weeks: 1 call, 1 email and 0 digital touches.',message:'Suggested message for '+a[0]+'.',pmid:'123',study:'A comparator study',done:a[6]}; });
+        var f=all.filter(function(r){ return (!q.channel||q.channel==='all'||r.channel===q.channel) && (!q.rep||q.rep==='all'||r.rep===q.rep); });
+        var off=+q.offset||0, lim=Math.min(+q.limit||25,3);
+        return {rows:f.slice(off,off+lim),total:f.length,offset:off,limit:lim,progress:{done:window.__doneCount==null?2:window.__doneCount,target:100},
+                reps:['Rep 1 (Midwest)','Rep 2 (Northeast)','Rep 3 (South)','Rep 4 (Southeast)','Rep 5 (West)'],scoring_week:'2026-06-29',model_version:'v2'}; },
+    '/api/done': function(u,o){ if(window.__doneFail) return {__status:500,error:'could not save'}; var b=JSON.parse(o.body); window.__doneLog=(window.__doneLog||[]); window.__doneLog.push(b); return {hcp_id:b.hcp_id,done:b.done,scoring_week:'2026-06-29'}; },
     '/api/preview': function(){ return {state:{},gate1:{decision:'HOLD',reason:'Nothing new.'},gate2:{decision:'SKIP',reason:'No differences.'}}; },
     '/api/ask': function(){ return {answer:'The top **HCP** is H1.\n\n| Region | Call |\n| :--- | :--- |\n| West | 133 |\n\n* one\n* two',tools_used:[{tool:'ask_data'}],sql:'SELECT region, COUNT(*) FROM nba_chat.recommendations GROUP BY region',sql_rows:5}; },
     '/api/run': function(){ if(window.__runBlocked) return {__status:409,error:'a workflow run is paused at a gate (continue or abort it first)'}; runPolls=0; return {run_id:window.__runId||'r1'}; },
@@ -35,7 +47,7 @@ window.addEventListener('unhandledrejection', function(e){ window.__errs.push('r
   };
   window.fetch = function(u, o){
     var path = String(u).split('?')[0]; var fn = routes[path];
-    var body = fn ? fn(String(u)) : {error:'no route '+path}; var st = fn ? (body.__status||200) : 404;
+    var body = fn ? fn(String(u), o) : {error:'no route '+path}; var st = fn ? (body.__status||200) : 404;
     return Promise.resolve({status:st, ok:st<300, json:function(){ return Promise.resolve(body); }});
   };
 })();

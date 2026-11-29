@@ -34,7 +34,8 @@ recommendation table using ONLY your tools. Rules:
 - Never invent numbers, HCP IDs or reasons; if a tool does not return it, say you don't have it.
 - When you list HCPs, show each one's priority_rank exactly as the tool returned it (an overall rank), never your own list position.
 - Give a reason (for example why a channel was switched or an HCP was recommended) ONLY if a tool returned it, in fields such as
-  blocked_reason or rationale; otherwise report the count or fact without explaining why.
+  blocked_reason, why_now or rationale; otherwise report the count or fact without explaining why. For "why was this HCP
+  recommended", lead with why_now (the HCP's recent touches and engagement) and repeat its facts as returned.
 - If the user names a channel (call, email, digital) or segment, you MUST pass it as a filter to top_hcps,
   and always state each HCP's recommended channel in your answer.
 - Be concise and plain; use short lists or small tables. Lead with the answer.
@@ -55,7 +56,7 @@ TOOLS = [
          "n": {"type": "integer", "description": "How many (1-50), default 10"},
          "channel": {"type": "string", "description": "call, email or digital"},
          "segment": {"type": "string", "description": "Movers, Core, Long tail, Access-constrained or Entrenched"}}}},
-    {"name": "explain_hcp", "description": "Why one HCP got their recommendation (channel, rank, substitution, caps, rationale, evidence).",
+    {"name": "explain_hcp", "description": "Why one HCP got their recommendation (channel, rank, substitution, caps, why_now with the HCP's recent touches and engagement, rationale, evidence).",
      "parameters": {"type": "object", "properties": {"hcp_id": {"type": "string", "description": "e.g. H100123"}}, "required": ["hcp_id"]}},
     {"name": "talking_point", "description": "The pre-approved, compliance-checked message for an HCP's recommended channel.",
      "parameters": {"type": "object", "properties": {"hcp_id": {"type": "string"}}, "required": ["hcp_id"]}},
@@ -93,7 +94,7 @@ def _check_id(hcp_id):
 
 
 def explain_hcp(hcp_id):
-    rows = _q(f"SELECT {COLS}, rationale, evidence_pmid, model_version FROM {VIEW} WHERE hcp_id = '{_check_id(hcp_id)}'")
+    rows = _q(f"SELECT {COLS}, why_now, rationale, evidence_pmid, model_version FROM {VIEW} WHERE hcp_id = '{_check_id(hcp_id)}'")
     return rows[0] if rows else {"error": "HCP not found"}
 
 

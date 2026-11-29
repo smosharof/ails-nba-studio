@@ -28,7 +28,7 @@ def main():
     r = w.recs_freshness()
     check("recs_freshness returns the status and both times", r == {"status": "pending", "published_at": "2026-11-14 23:46:16", "source_changed_at": "2026-11-15 21:26:52"}, r)
     check("it is one read-only query", len(sqls) == 1 and sqls[0].lstrip().startswith("SELECT") and "INSERT" not in sqls[0] and "CREATE" not in sqls[0])
-    check("it looks at raw_* tables and wording overrides only as sources", "STARTS_WITH(table_id, 'raw_')" in sqls[0] and "demo_overrides" in sqls[0])
+    check("it looks only at the raw_* tables as sources", "STARTS_WITH(table_id, 'raw_')" in sqls[0] and "demo_overrides" not in sqls[0])
     def boom(sql): raise RuntimeError("bq down")
     w.common.bq_query = boom
     check("if the check fails the status is unknown, not an error", w.recs_freshness()["status"] == "unknown")

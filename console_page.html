@@ -19,8 +19,17 @@ h1,h2,h3{font-weight:500;line-height:1.25}a{color:var(--accent);text-decoration:
 .brand{display:flex;align-items:center;gap:10px;font-size:1.25rem;font-weight:500;color:var(--text)}
 .brand svg{color:var(--accent);flex-shrink:0}.brand small{font-weight:400;font-size:.75rem;color:var(--mute);margin-left:2px}
 .tabs{display:flex;gap:4px;flex:1;margin-left:8px}
-.tab-btn{font:inherit;font-size:.875rem;color:var(--mute);background:none;border:0;border-bottom:3px solid transparent;height:64px;padding:0 14px;cursor:pointer;transition:color 150ms}
+.tab-btn{font:inherit;font-size:.875rem;color:var(--mute);background:none;border:0;border-bottom:3px solid transparent;height:64px;padding:0 14px;cursor:pointer;transition:color 150ms;display:inline-flex;flex-direction:column;align-items:center;justify-content:center;gap:1px}.tab-btn .tc{font-size:.6875rem;opacity:.8}.for{color:var(--accent);font-weight:600}
 .adminlink{display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;color:var(--mute);text-decoration:none;border-radius:50%}.adminlink:hover,.adminlink.active{color:var(--accent)}.adminlink[hidden]{display:none}.backlink{font-size:.875rem;display:inline-block;margin-bottom:8px}
+.vsw{display:inline-flex;border:1px solid var(--border);border-radius:var(--pill);overflow:hidden;margin:4px 0 16px}.vsw button{font:inherit;font-size:.875rem;padding:8px 20px;border:0;background:var(--bg);color:var(--mute);cursor:pointer}.vsw button.on{background:var(--accent-soft);color:var(--accent);font-weight:600}
+#askview[hidden],#wkview[hidden]{display:none}#askview{height:calc(100vh - 270px)}
+.vdesc{color:var(--mute);max-width:720px;font-size:.875rem;margin:0 0 16px}.vdesc[hidden]{display:none}.wk-tools{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:12px}.wk-tools select{font:inherit;font-size:.875rem;padding:6px 10px;border:1px solid var(--border);border-radius:var(--r);background:var(--bg);color:var(--text)}.wk-tools .sp{flex:1}.wk-tools label{font-size:.8125rem}.wk-tools .btn{text-decoration:none}.wk-chips{display:inline-flex;gap:6px;flex-wrap:wrap}
+.wk-prog{display:flex;align-items:center;gap:12px;font-size:.875rem;color:var(--mute);margin-bottom:12px;flex-wrap:wrap}.wk-bar{flex:0 0 220px;height:8px;border-radius:4px;background:var(--seg-off);overflow:hidden}.wk-bar i{display:block;height:100%;background:var(--accent);transition:width 200ms}.wk-prog b{color:var(--text)}
+table.wk{width:100%;border-collapse:collapse;font-size:.875rem}table.wk th{text-align:left;font-weight:500;color:var(--mute);font-size:.75rem;padding:8px 10px;border-bottom:1px solid var(--border)}table.wk td{padding:10px;border-bottom:1px solid var(--border);vertical-align:middle}
+tr.rw{cursor:pointer}tr.rw:hover{background:var(--surface)}table.wk td.num,table.wk td.id{font-variant-numeric:tabular-nums}table.wk td.id{font-family:var(--mono)}table.wk td.why{color:var(--mute);max-width:300px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}table.wk td.chev{color:var(--mute);width:24px}tr.rw.open td.chev{transform:rotate(180deg)}table.wk td.ck{width:1%;white-space:nowrap}
+.wk-ex{background:var(--surface);border-radius:var(--r);padding:14px 16px;margin:2px 0 6px}.wk-ex h4{font-size:.75rem;font-weight:600;color:var(--mute);letter-spacing:.04em;text-transform:uppercase;margin:0 0 4px}.wk-ex p{font-size:.875rem;margin:0 0 10px;max-width:760px}.wk-ex p.msg,.wk-ex p.study{color:var(--mute);margin:0 0 10px}.wk-ex p.study{font-size:.8125rem;margin:0}
+.wk-note{font-size:.8125rem;color:var(--mute);margin:16px 0}.wk-more{margin:12px 0}
+@media (max-width:760px){#askview{height:auto}table.wk thead{display:none}table.wk,table.wk tbody,table.wk tr.rw,table.wk td{display:block}tr.rw{border:1px solid var(--border);border-radius:var(--r);padding:10px 12px;margin:0 0 10px;position:relative}tr.rw td{border:0;padding:2px 0}table.wk td.ck{position:absolute;right:10px;top:10px;width:auto}table.wk td.chev,table.wk td.rep{display:none}table.wk td.why{white-space:normal;max-width:none;margin-top:4px}tr.wk-exr td:first-child{display:none}tr.wk-exr,tr.wk-exr td{display:block}.wk-bar{flex:1}}
 .tab-btn:hover{color:var(--accent)}.tab-btn.active{color:var(--accent);border-bottom-color:var(--accent)}
 .who{font-size:.8125rem;color:var(--mute);white-space:nowrap}
 /* layout */
@@ -81,7 +90,7 @@ table{border-collapse:collapse;width:100%;font-size:.8125rem;margin-top:8px}th,t
 .dt{table-layout:fixed;width:100%}.dt th{text-transform:none;letter-spacing:0;font-size:.8125rem}.dt th:nth-child(1){width:36px}.dt th:nth-child(2){width:32%}.dt th:nth-child(3){width:22%}.dt th:nth-child(4){width:14%}.dt td{overflow:hidden;text-overflow:ellipsis}.sub td{overflow:visible}.minis{max-width:100%}.mini{width:max-content}.tblrow{cursor:pointer}.tblrow:hover td{background:var(--surface)}.tblrow:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}.tblrow td:first-child{width:28px}.tblrow .chev{display:inline-block;color:var(--accent);transition:transform 150ms}.tblrow.open .chev{transform:rotate(90deg)}.sub td{background:var(--surface);padding:0 12px 14px}.minis{overflow-x:auto;margin-top:6px;border:1px solid var(--border);border-radius:var(--r);background:var(--bg)}.mini{font-size:.75rem;margin:0;min-width:100%}.mini th,.mini td{white-space:nowrap;max-width:280px;overflow:hidden;text-overflow:ellipsis;padding:6px 10px}.mini th{text-transform:none;letter-spacing:0;font-size:.75rem;color:var(--mute);background:var(--surface)}.demoNote{margin-top:12px;font-size:.875rem;background:var(--accent-soft);border-radius:var(--r);padding:8px 12px}.sqlbox{margin-top:10px}.cap{margin-bottom:14px}.cap__head{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:2px}.can{margin:4px 0 18px;border:1px solid var(--border);border-radius:var(--r);padding:12px 16px;background:var(--surface)}.can summary{font-weight:500}.can h3{font-size:.8125rem;text-transform:uppercase;letter-spacing:.04em;color:var(--mute);margin:12px 0 4px}.can ul{margin:4px 0 4px 20px;font-size:.875rem}.ask{display:flex;gap:8px;align-items:center;padding-top:8px}.ask input{flex:1;font:inherit;font-size:.875rem;padding:10px 18px;border:1.5px solid var(--border);border-radius:var(--pill);background:var(--bg);color:var(--text)}
 .ask input:focus{outline:none;border-color:var(--accent)}.ask .btn{font-size:.8125rem;padding:9px 20px}
 .spin{display:inline-block;width:13px;height:13px;border:2px solid var(--border);border-top-color:var(--accent);border-radius:50%;animation:s 1s linear infinite;vertical-align:-2px;margin-right:8px}@keyframes s{to{transform:rotate(360deg)}}
-@media (max-width:640px){.nav .container{gap:8px}.who{display:none}.tab-btn{padding:0 8px}.hero h1{font-size:1.5rem}.brand small{display:none}}
+@media (max-width:640px){.nav .container{gap:8px}.who{display:none}.tab-btn{padding:0 8px}.tab-btn .tc{display:none}.hero h1{font-size:1.5rem}.brand small{display:none}}
 </style></head><body>
 <header class="nav"><div class="container">
   <a class="brand" href="#trainer">
@@ -90,8 +99,8 @@ table{border-collapse:collapse;width:100%;font-size:.8125rem;margin-top:8px}th,t
       <path d="M40 18h13M47 11l7 7-7 7"/>
     </svg>NBA Studio<small>GLUCOREN</small></a>
   <nav class="tabs" role="tablist">
-    <button class="tab-btn active" data-tab="trainer">Trainer</button>
-    <button class="tab-btn" data-tab="recommender">Recommender</button>
+    <button class="tab-btn active" data-tab="trainer"><span class="tn">Trainer</span><span class="tc">for data scientists</span></button>
+    <button class="tab-btn" data-tab="recommender"><span class="tn">Recommender</span><span class="tc">for field reps</span></button>
   </nav>
   <a href="/#admin" target="nba-admin" class="adminlink" id="tabAdmin" title="Admin" aria-label="Admin" hidden><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></a>
   <div class="who">__WHO__</div>
@@ -101,7 +110,7 @@ table{border-collapse:collapse;width:100%;font-size:.8125rem;margin-top:8px}th,t
 <!-- ============================ WORKFLOW ============================ -->
 <section id="tab-trainer" class="tab active">
   <div class="hero"><h1>Trainer</h1>
-    <p>The Trainer agent keeps the recommendations current. Each week we record what was done for each HCP (a call, an email, a digital touch, or nothing) and then measure the outcome, the number of new prescriptions they wrote in the following two weeks. The Trainer checks whether the model has learned from the most recent weeks of those results, decides whether to retrain the model and whether to republish the recommendations, and shows its work. What it publishes is what the <a href="#recommender">Recommender</a> answers from.</p></div>
+    <p><b class="for">For data scientists who own the weekly data refresh.</b> The Trainer agent keeps the recommendations current. Each week we record what was done for each HCP (a call, an email, a digital touch, or nothing) and then measure the outcome, the number of new prescriptions they wrote in the following two weeks. The Trainer checks whether the model has learned from the most recent weeks of those results, decides whether to retrain the model and whether to republish the recommendations, and shows its work. What it publishes is what field reps see in the <a href="#recommender">Recommender</a>.</p></div>
   <div class="sect" id="status"><span class="mute"><span class="spin"></span>Loading status...</span></div>
 
   <div class="sect"><h2>Run Trainer</h2>
@@ -124,10 +133,23 @@ table{border-collapse:collapse;width:100%;font-size:.8125rem;margin-top:8px}th,t
 
 <!-- ================================ ASK ================================ -->
 <section id="tab-recommender" class="tab">
-  <div class="split">
+  <div class="hero"><h1>Recommender</h1>
+    <p><b class="for">For field reps.</b> See who to contact this week and why, or ask questions about the recommendations.</p></div>
+  <div class="vsw" role="tablist" aria-label="Recommender views"><button type="button" class="on" id="vwList" role="tab" aria-selected="true">This week's list</button><button type="button" id="vwAsk" role="tab" aria-selected="false">Ask</button></div>
+  <p class="vdesc" id="descList">Your contacts for this week in priority order, with the reason for each HCP and the approved message. Calls are yours to make and tick off; emails go out through Marketing Cloud and digital through the agency, shown so you know what each HCP is receiving. Filter by rep or channel and download the list as a CSV. Reps and the monthly target are simulated.</p>
+  <p class="vdesc" id="descAsk" hidden>Ask about what the <a href="#trainer">Trainer</a> publishes: who to contact, through which channel, and why. The assistant reads only the recommendation data and cannot change anything, and messages come from pre-approved wording. For counts or comparisons it writes a read-only query, and the SQL is shown under the answer.</p>
+  <section id="wkview">
+    <div class="wk-tools">
+      <label class="mute">Rep <select id="wkRep" aria-label="Filter by rep"><option value="all">All reps</option></select></label>
+      <span class="wk-chips" id="wkChips"></span><span class="sp"></span>
+      <a class="btn btn--secondary btn--outline btn--sm" id="wkCsv" href="/api/week.csv" download>Download CSV</a>
+    </div>
+    <div class="wk-prog" id="wkProg"></div>
+    <div id="wkBody"><span class="mute"><span class="spin"></span>Loading this week's contacts...</span></div>
+    <p class="wk-note" id="wkNote"></p>
+  </section>
+  <div class="split" id="askview" hidden>
     <div class="main">
-      <div class="hero"><h1>Recommender</h1>
-    <p>The Recommender agent answers questions about what the <a href="#trainer">Trainer</a> publishes: who to contact, through which channel, and why. It reads only the recommendation table, cannot change anything, and never writes its own product claims; messages come from pre-approved wording. For questions its fixed lookups do not cover, such as counts or comparisons, it writes a read-only query; the SQL is shown under the answer.</p></div>
       <div class="card chatcard">
         <div class="chathead"><button type="button" class="iconbtn" id="clearChat" title="Clear chat" aria-label="Clear chat" style="visibility:hidden"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v6M14 11v6"/></svg></button></div>
         <div class="chat" id="chat"></div>
@@ -168,7 +190,7 @@ table{border-collapse:collapse;width:100%;font-size:.8125rem;margin-top:8px}th,t
 </main>
 
 <script>
-const $=s=>document.querySelector(s);let RUN=null,POLL=null,OPTS=null,RUNLIVE=null,LASTWAIT='',RECHECKED='';const SEL={A:null,B:null,C:null,E:4};
+const $=s=>document.querySelector(s);let RUN=null,POLL=null,OPTS=null,RUNLIVE=null,LASTWAIT='',RECHECKED='';const SEL={consent:null,rewind:4};
 const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
 async function api(path,body){const o=body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)};
  const r=await fetch(path,o);if(r.status===401){location='/login';return new Promise(()=>{})}
@@ -193,9 +215,50 @@ function setOperator(o){OPERATOR=!!o;OPKNOWN=true;$('#tabAdmin').hidden=!OPERATO
 function showTab(n){if(['control','workflow','data'].includes(n))n='trainer';if(n==='ask')n='recommender';let keep=false;if(n==='admin'&&!OPERATOR){keep=!OPKNOWN;n='trainer'}if(!['trainer','recommender','admin'].includes(n))n='trainer';
  document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('active',t.id==='tab-'+n));
  document.querySelectorAll('.tab-btn').forEach(b=>b.classList.toggle('active',b.dataset.tab===n));$('#tabAdmin').classList.toggle('active',n==='admin');
- CURTAB=n;chrome();
+  CURTAB=n;chrome();if(n==='recommender'&&typeof wkEnter==='function')wkEnter();
  if(!keep&&location.hash!=='#'+n)history.replaceState(null,'','#'+n)}
 document.querySelectorAll('.tab-btn').forEach(b=>b.onclick=()=>showTab(b.dataset.tab));
+
+/* ---- Recommender: this week's list for field reps ---- */
+const WK={rep:'all',channel:'all',rows:[],total:0,prog:{done:0,target:0},loaded:false,t:0,open:new Set(),view:'list'};
+function wkQuery(extra){const q=new URLSearchParams();if(WK.rep!=='all')q.set('rep',WK.rep);if(WK.channel!=='all')q.set('channel',WK.channel);Object.entries(extra||{}).forEach(([k,v])=>q.set(k,v));return q.toString()}
+function wkView(v){WK.view=v;$('#wkview').hidden=v!=='list';$('#askview').hidden=v!=='ask';$('#descList').hidden=v!=='list';$('#descAsk').hidden=v!=='ask';
+ [['#vwList','list'],['#vwAsk','ask']].forEach(([id,k])=>{$(id).classList.toggle('on',k===v);$(id).setAttribute('aria-selected',String(k===v))});
+ if(v==='list')wkEnter()}
+$('#vwList').onclick=()=>wkView('list');$('#vwAsk').onclick=()=>wkView('ask');
+function wkEnter(){if(CURTAB==='recommender'&&WK.view==='list'&&(!WK.loaded||Date.now()-WK.t>60000))loadWeek(false,WK.loaded)}
+function wkProgress(){const p=WK.prog,e=$('#wkProg');e.textContent='';if(!p.target)return;
+ const b=el('b','',p.done+' of '+p.target);const bar=el('span','wk-bar');const i=el('i');i.style.width=Math.min(100,Math.round(100*p.done/p.target))+'%';bar.append(i);
+ e.append(b,el('span','',' calls done this month'),bar)}
+function wkRender(){
+ const sel=$('#wkRep');if(sel.options.length<=1&&WK.reps){WK.reps.forEach(r=>{const o=el('option','',r);o.value=r;sel.append(o)})}sel.value=WK.rep;
+ const ch=$('#wkChips');ch.textContent='';[['all','All'],['call','Call'],['email','Email'],['digital','Digital']].forEach(([k,l])=>{const c=el('button','chip'+(WK.channel===k?' selected':''),l);c.type='button';c.onclick=()=>{WK.channel=k;loadWeek(false)};ch.append(c)});
+ $('#wkCsv').href='/api/week.csv'+(wkQuery()?'?'+wkQuery():'');$('#wkCsv').textContent={email:'Export for Marketing Cloud',digital:'Export for agency'}[WK.channel]||'Download CSV';wkProgress();
+ const body=$('#wkBody');body.textContent='';
+ if(!WK.rows.length){body.append(el('p','mute','No contacts for this selection.'))}
+ else{const t=el('table','wk');const hd=el('thead');const hr=el('tr');['Done / status','Rank','HCP','Channel','Segment','Rep','Why, in short',''].forEach(h=>hr.append(el('th','',h)));hd.append(hr);t.append(hd);const tb=el('tbody');
+  WK.rows.forEach(r=>{const tr=el('tr','rw'+(WK.open.has(r.hcp_id)?' open':''));const ck=el('td','ck');
+   if(r.channel==='call'){const cb=el('input');cb.type='checkbox';cb.checked=r.done;cb.setAttribute('aria-label','Mark '+r.hcp_id+' done');ck.append(cb);
+    cb.onclick=e=>e.stopPropagation();
+    cb.onchange=async()=>{cb.disabled=true;const want=cb.checked;try{await api('/api/done',{hcp_id:r.hcp_id,done:want});r.done=want;WK.prog.done=Math.max(0,WK.prog.done+(want?1:-1));wkProgress();say('#wkNote','')}catch(e){cb.checked=!want;say('#wkNote','Could not save: '+e.message,true)}cb.disabled=false}}
+   else{const st=el('span','pill mu',r.by);st.title='Carried out by '+r.by+'. Shown so you know what this HCP is receiving; there is nothing for you to tick off.';ck.append(st)}
+   const pill=el('td');pill.append(el('span','pill '+(r.channel==='call'?'ok':'mu'),r.channel[0].toUpperCase()+r.channel.slice(1)));
+   tr.append(ck,el('td','num',r.rank),el('td','id',r.hcp_id),pill,el('td','sgm',r.segment),el('td','rep',r.rep),el('td','why',r.short),el('td','chev','▾'));
+   const ex=el('tr','wk-exr');ex.hidden=!WK.open.has(r.hcp_id);const exc=el('td');exc.colSpan=7;const box=el('div','wk-ex');
+   box.append(el('h4','','Why this HCP now'),el('p','',r.why||'No reason on file.'),el('h4','','Approved message'),el('p','msg',r.message||'None.'));
+   if(r.study)box.append(el('p','study','Comparator-class study, not about GLUCOREN (PubMed '+r.pmid+'): '+r.study));
+   exc.append(box);ex.append(el('td'),exc);
+   tr.onclick=()=>{const o=ex.hidden;ex.hidden=!o;tr.classList.toggle('open',o);if(o)WK.open.add(r.hcp_id);else WK.open.delete(r.hcp_id)};
+   tb.append(tr,ex)});
+  t.append(tb);body.append(t);
+  if(WK.rows.length<WK.total){const m=el('button','btn btn--secondary btn--outline btn--sm wk-more','Show more');m.type='button';m.onclick=()=>loadWeek(true);body.append(m)}}
+ if(!$('#wkNote').classList.contains('err'))$('#wkNote').textContent='Showing '+WK.rows.length+' of '+WK.total.toLocaleString()+' contacts, highest priority first. Click a row for the full reason and the approved message.'}
+async function loadWeek(more,quiet){const off=more?WK.rows.length:0;
+ try{const d=await api('/api/week?'+wkQuery({offset:off,limit:25}));WK.rows=more?WK.rows.concat(d.rows):d.rows;WK.total=d.total;WK.prog=d.progress;WK.reps=d.reps;WK.loaded=true;WK.t=Date.now();
+  $('#wkNote').className='wk-note';wkRender()}
+ catch(e){if(quiet===true&&WK.loaded)return;$('#wkBody').textContent='';say('#wkNote','Could not load the list: '+e.message,true)}}
+function wkRefresh(){WK.t=0;if(CURTAB==='recommender'&&WK.view==='list'&&WK.loaded)loadWeek(false,true)}
+$('#wkRep').onchange=function(){WK.rep=this.value;loadWeek(false)};
 /* ---- status ---- */
 async function loadState(quiet){try{const s=await api('/api/state');setOperator(s.operator);attachRun(s.active_run);$('#minWeeks').textContent=s.rules.min_new_weeks;{const bz=s.busy&&/still running/.test(s.busy)?s.busy.replace(/^'(\w+)' is still running$/,'$1 is still running'):null;const im=$('#injMsg');if(bz&&!im.textContent)say('#injMsg','Working: '+bz+'.');else if(!bz&&/^Working: /.test(im.textContent))say('#injMsg','')}if(location.hash==='#admin')showTab('admin');const st=s.state,p=s.published,n=st.new_outcome_weeks,min=s.rules.min_new_weeks;
  let cls='ok',head='Model up to date',sub='The model has seen the latest outcomes.';
@@ -208,25 +271,22 @@ async function loadState(quiet){try{const s=await api('/api/state');setOperator(
  const f=el('div','facts');[['Model',st.layer1_model_version],['Trained through',st.model_cutoff],['Latest outcomes',st.latest_outcome_week],
   ['Published contacts',p.contacts+'  ('+p.call+' call · '+p.email+' email · '+p.digital+' digital)'],['Compliance',p.compliance_failures+' failures'+(p.withheld?' · '+p.withheld+' withheld':'')]]
   .forEach(([k,v])=>{const x=el('div','fact');x.append(el('span','',k),el('b','',v));f.append(x)});c.append(f);
- const dm=s.demo,bits=dm.changes.map(x=>rom(x.option)+(x.hcp_id&&x.hcp_id!=='-'?' '+x.hcp_id:''));dm.overrides.forEach(()=>bits.push('III wording override'));
+ const dm=s.demo,bits=dm.changes.map(x=>rom(x.option)+(x.hcp_id&&x.hcp_id!=='-'?' '+x.hcp_id:''));
  $('#active').textContent=bits.length?'Changes in progress: '+bits.join(', '):'No changes in progress (production data).';if(bits.length){const nt=el('div','demoNote','Changes in progress: '+bits.join(', ')+'. ');if(OPERATOR){const a=el('a','','Manage in Admin');a.href='/#admin';a.target='nba-admin';nt.append(a)}c.append(nt)}chrome()}catch(e){if(quiet===true&&$('#status .facts'))return;$('#status').textContent='Could not load status: '+e.message}}
 /* ---- demo options (chips) ---- */
 function chipGroup(items,key,onPick){const g=el('div','chips');items.forEach(it=>{const c=el('button','chip'+(SEL[key]===it.value?' selected':''),it.label);c.type='button';
  c.onclick=()=>{SEL[key]=it.value;g.querySelectorAll('.chip').forEach(x=>x.classList.remove('selected'));c.classList.add('selected');if(onPick)onPick(it)};g.append(c)});return g}
-const ROMAN={A:'I',B:'II',C:'III',E:'IV'};const rom=k=>ROMAN[k]||k;
+const ROMAN={consent:'I',rewind:'II'};const rom=k=>ROMAN[k]||k;
 async function loadOpts(quiet){try{OPTS=await api('/api/options');const g=$('#opts');g.innerHTML='';
- const card=(k,o,chips,label,extra)=>{const c=el('div','opt');const h=el('h3','',String(o.title).replace(/^([ABCE])\./,(m,l)=>rom(l)+'.'));h.append(el('span','pill blue',o.layer));c.append(h,el('p','',o.what),el('p','expect','Expect: '+o.expect),chips);if(extra)c.append(extra);
+ const card=(k,o,chips,label,extra)=>{const c=el('div','opt');const h=el('h3','',o.title);h.append(el('span','pill blue',o.layer));c.append(h,el('p','',o.what),el('p','expect','Expect: '+o.expect),chips);if(extra)c.append(extra);
   const b=el('button','btn btn--secondary btn--outline btn--sm',label||'Apply');b.onclick=()=>inject(k,b);c.append(b);g.append(c)};
  const cand=a=>a.map(x=>({value:x.hcp_id,label:x.hcp_id+' · rank '+x.priority_rank+' · '+x.segment}));
- if(!SEL.A||!OPTS.A.candidates.some(x=>x.hcp_id===SEL.A))SEL.A=OPTS.A.candidates[0]&&OPTS.A.candidates[0].hcp_id;
- if(!SEL.B||!OPTS.B.candidates.some(x=>x.hcp_id===SEL.B))SEL.B=OPTS.B.candidates[0]&&OPTS.B.candidates[0].hcp_id;
- if(!SEL.C)SEL.C=OPTS.C.channels[0].channel;
- card('A',OPTS.A,chipGroup(cand(OPTS.A.candidates),'A'));card('B',OPTS.B,chipGroup(cand(OPTS.B.candidates),'B'));
- card('C',OPTS.C,chipGroup(OPTS.C.channels.map(x=>({value:x.channel,label:x.channel+' · '+x.contacts+' contacts'})),'C'));
- const cut=el('p','mute');const upd=()=>{const x=OPTS.E.choices.find(y=>y.weeks_back===SEL.E);cut.textContent=x?'Model would be trained only through '+x.model_cutoff+'. Gate 1: '+x.gate1+'.':''};
- card('E',OPTS.E,chipGroup(OPTS.E.choices.map(x=>({value:x.weeks_back,label:x.weeks_back+' unseen wk · '+x.gate1})),'E',upd),'Apply (retrains, about 1 min)',cut);upd()}
+ if(!SEL.consent||!OPTS.consent.candidates.some(x=>x.hcp_id===SEL.consent))SEL.consent=OPTS.consent.candidates[0]&&OPTS.consent.candidates[0].hcp_id;
+ card('consent',OPTS.consent,chipGroup(cand(OPTS.consent.candidates),'consent'));
+ const cut=el('p','mute');const upd=()=>{const x=OPTS.rewind.choices.find(y=>y.weeks_back===SEL.rewind);cut.textContent=x?'Model would be trained only through '+x.model_cutoff+'. Gate 1: '+x.gate1+'.':''};
+ card('rewind',OPTS.rewind,chipGroup(OPTS.rewind.choices.map(x=>({value:x.weeks_back,label:x.weeks_back+' unseen wk · '+x.gate1})),'rewind',upd),'Apply (retrains, about 1 min)',cut);upd()}
  catch(e){if(quiet===true&&$('#opts .opt'))return;say('#injMsg','Could not load options: '+e.message,true)}}
-async function inject(k,btn){const body={option:k};if(k==='A')body.hcp_id=SEL.A;if(k==='B')body.hcp_id=SEL.B;if(k==='C')body.channel=SEL.C;if(k==='E')body.weeks_back=+SEL.E;
+async function inject(k,btn){const body={option:k};if(k==='consent')body.hcp_id=SEL.consent;if(k==='rewind')body.weeks_back=+SEL.rewind;
  btn.disabled=true;say('#injMsg','Applying...');try{const r=await api('/api/inject',body);if(r.task){await waitTask(r.task)}else{say('#injMsg',r.summary)}await loadState();loadData();$('#prev').innerHTML='';await loadOpts();tellOthers()}catch(e){say('#injMsg',e.message,true)}btn.disabled=false}
 async function waitTask(id){say('#injMsg','Working...');for(;;){const t=await api('/api/task/'+id);if(t.status==='done'){say('#injMsg',(t.summary&&t.summary.summary)||'Done.');return}
  if(t.status==='failed')throw new Error(t.error);await new Promise(r=>setTimeout(r,2000))}}
@@ -322,7 +382,7 @@ $('#btnAll').onclick=async()=>{const b=$('#btnAll');if(!TBLROWS.length)return;
  await Promise.all([worker(),worker(),worker()]);b.disabled=false;updateAllBtn()};
 
 if(!window.name)window.name='nba-trainer';
-let LASTFOCUS=0;function refreshNow(){LASTFOCUS=Date.now();loadState(true);loadData(true);if(!OPTS_BUSY())loadOpts(true)}
+let LASTFOCUS=0;function refreshNow(){LASTFOCUS=Date.now();loadState(true);loadData(true);if(!OPTS_BUSY())loadOpts(true);wkRefresh()}
 function refreshOnFocus(e){if(e&&e.type==='visibilitychange'&&document.hidden)return;if(Date.now()-LASTFOCUS<3000)return;refreshNow()}
 let BC=null;try{if('BroadcastChannel' in window)BC=new BroadcastChannel('nba-studio')}catch(e){}
 function tellOthers(){try{if(BC)BC.postMessage({t:'changed'})}catch(e){}}

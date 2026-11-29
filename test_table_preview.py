@@ -23,7 +23,7 @@ def main():
     import workflow as w
     sqls = []
     state = {"rows": [{"a": 1}]}
-    w._list_tables = lambda: [{"table_id": t, "type": 2 if t.startswith("v_") else 1, "row_count": 0, "last_modified": "x"} for t in ("features", "run_log", "demo_changes", "demo_overrides", "recommendations_final", "v_recommendations")]
+    w._list_tables = lambda: [{"table_id": t, "type": 2 if t.startswith("v_") else 1, "row_count": 0, "last_modified": "x"} for t in ("features", "run_log", "demo_changes", "rep_activity", "recommendations_final", "v_recommendations")]
     w.common.bq_query = lambda sql: sqls.append(sql) or state["rows"]
 
     # ---- the name must be one of the real tables; nothing else is ever put in SQL
@@ -37,9 +37,9 @@ def main():
             check(f"rejected name {n!r}", True)
     check("no query was run for any rejected name", sqls == [], sqls)
 
-    check("the list shown to the console leaves out run_log, demo_changes, demo_overrides", [r["table_id"] for r in w.datasets_status()] == ["features", "recommendations_final", "v_recommendations"], w.datasets_status())
+    check("the list shown to the console leaves out run_log, demo_changes and rep_activity", [r["table_id"] for r in w.datasets_status()] == ["features", "recommendations_final", "v_recommendations"], w.datasets_status())
     del sqls[:]                                   # the line above counted the view; start the next checks clean
-    for n in ("run_log", "demo_changes", "demo_overrides"):
+    for n in ("run_log", "demo_changes", "rep_activity"):
         try:
             w.table_preview(n); check(f"hidden table {n} cannot be previewed", False, "it was accepted")
         except ValueError:
@@ -71,7 +71,7 @@ def main():
     w.HIDDEN_TABLES = set()
     for t, hidden, shown in [("run_log", ["rationale", "inputs", "outputs", "run_id"], ["run_ts", "agent", "step", "decision", "status"]),
                              ("demo_changes", ["detail", "change_id"], ["option", "hcp_id", "applied_at", "reverted"]),
-                             ("demo_overrides", ["value"], ["key", "applied_at"])]:
+                             ("rep_activity", ["by_user", "hcp_id"], ["scoring_week", "done", "done_at"])]:
         state["rows"] = [{**{c: "x" for c in shown}, **{c: "SECRET user@example.com asked something" for c in hidden}}]
         r = w.table_preview(t)
         sql = sqls[-1]
