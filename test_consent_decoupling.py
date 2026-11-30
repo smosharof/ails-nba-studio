@@ -41,6 +41,28 @@ class Layer1ConsentTests(unittest.TestCase):
         self.assertEqual(channels.tolist(), ["none", "none"])
         self.assertEqual(uplift.tolist(), [0.0, 0.0])
 
+    def test_scoring_without_consent_does_not_write_consent(self) -> None:
+        latest = pd.DataFrame({
+            "hcp_id": [f"H100{i}" for i in range(5)], "week": ["2026-06-29"] * 5,
+            "h_glucoren_share": np.arange(5) / 10, "h_market_trx_mo": np.arange(5) + 100,
+            "trailing_nbrx_wk": np.arange(5) + 1, "pct_medicare": np.arange(5) / 10,
+            "years_in_practice": np.arange(5) + 10, "glucoren_reject_rate": np.arange(5) / 100,
+        })
+        up = pd.DataFrame({"uplift_call": [0.1] * 5, "uplift_email": [0.8] * 5,
+                           "uplift_digital": [0.2] * 5})
+        with patch.object(base, "fit_tlearner", return_value=({}, None)), \
+                patch.object(base, "bq_csv", return_value=latest), \
+                patch.object(base, "predict_uplift", return_value=up), \
+                patch.object(base, "KMeans") as kmeans, \
+                patch.object(base.common, "bq_load_df") as load:
+            kmeans.return_value.fit_predict.return_value = np.arange(5)
+            rec = base.score_and_write(pd.DataFrame(), model_version="test", write_files=False)
+        self.assertNotIn("email_consent", rec.columns)
+        self.assertEqual(rec.recommended_channel.tolist(), ["email"] * 5)
+        self.assertEqual(rec.expected_uplift.tolist(), [0.8] * 5)
+        pd.testing.assert_frame_equal(load.call_args.args[0], rec)
+        self.assertEqual(load.call_args.args[1], "recommendations")
+
     def test_drift_check_without_consent_scores_email(self) -> None:
         df = pd.DataFrame({"hcp_id": ["H1001"] * 501,
                            "week": ["2026-06-01"] + ["2026-06-08"] * 500,
