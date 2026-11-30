@@ -35,6 +35,7 @@ def oof_predictions(df):
 def select(df, oof):
     elig = oof.copy()
     elig.columns = base.CHANNELS
+    # TODO: email_consent is no longer in uplift_train; remove this mask before rerunning this script.
     elig.loc[df["email_consent"].values == 0, "email"] = -np.inf
     ch, up = elig.idxmax(axis=1), elig.max(axis=1)
     rank = up.rank(ascending=False, method="first") / len(df)

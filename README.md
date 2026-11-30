@@ -36,8 +36,8 @@ The system has four parts:
 | Scenario | Steps | What you will see |
 |---|---|---|
 | **1. Data is up to date** | Preview, then Run (Manual) and Continue at each gate | Gate 1 HOLD (no new weeks), Gate 2 SKIP (a dry run of Layer 2 matches what is published), verification PASS, nothing republished |
-| **2. Layer 2 reacts to source data** | Apply **I** (consent withdrawal), Preview, Run | Gate 1 HOLD, Gate 2 **RUN**: the affected HCP's channel is switched and the examples table shows before and after |
-| **3. Inject at the gate** | Run (Manual) with no changes, pause at Gate 2 (SKIP), apply I in the Admin window | the paused gate re-checks by itself and flips from SKIP to RUN without restarting the run |
+| **2. Layer 2 reacts to source data** | Apply **I** (consent withdrawal), Preview, Run | Layer 2 immediately republishes with email blocked for that HCP. Gate 1 HOLD, Gate 2 **SKIP** (already current) |
+| **3. Inject at the gate** | Run (Manual) with no changes, pause at Gate 2 (SKIP), apply I in the Admin window | Layer 2 immediately republishes; the paused gate re-checks and stays SKIP because recommendations are already current |
 | **4. Stale model** | Apply **II** (about 1 minute, retrains), Run | Banner turns STALE, Gate 1 **RETRAIN**: the old model is tested on the unseen weeks, retrained, and Layer 2 reruns |
 
 Press **Reset to production** at the end: it restores changed values, retrains the production model if it was rewound, and republishes Layer 2. A full stepper run takes about 1 to 2 minutes, and a rewind about 1 minute more.
@@ -318,6 +318,10 @@ python3 -I 11_roster_check.py                                      # compare ros
 ```
 
 Always run with `python3 -I` (isolated mode). Scripts read BigQuery and call Gemini using your gcloud credentials.
+
+Email consent is a Layer 2 business rule: it is read live from `raw_hcp_segments`, never used as a Layer 1 training feature. The consent demo immediately computes and publishes Layer 2 without refreshing features or retraining. Offline regression coverage: `python3 -I test_layer2_rules.py` and `python3 -I test_consent_decoupling.py`.
+
+When deploying this change, deploy the updated Python consumers before rebuilding features with the updated SQL. The SQL removes consent from `features` and `uplift_train`. The historical evaluation scripts `04_budgeted_eval.py` and `06_evaluation.py` still need their consent masks removed before being rerun against that schema (see their TODO comments).
 
 ---
 
