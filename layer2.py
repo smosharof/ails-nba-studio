@@ -61,13 +61,14 @@ def blocked_channels(row):
     return b
 
 
-def read_inputs():
-    """Layer 1 output + each HCP's LATEST contact history and consent (latest row per HCP, not latest week)."""
+def read_inputs() -> pd.DataFrame:
+    """Layer 1 output + latest contact history per HCP and live consent from raw segments."""
     rec = common.bq_df("SELECT * FROM nba.recommendations ORDER BY hcp_id")
     rec = rec.drop(columns=["email_consent"], errors="ignore")      # use the fresh value below
     hist = common.bq_df(
-        "SELECT hcp_id, calls_4w, emails_4w, digital_4w, last_action, weeks_since_call, segment, email_consent "
+        "SELECT hcp_id, calls_4w, emails_4w, digital_4w, last_action, weeks_since_call, segment "
         "FROM nba.uplift_train QUALIFY ROW_NUMBER() OVER (PARTITION BY hcp_id ORDER BY week DESC) = 1")
+    consent = common.bq_df("SELECT hcp_id, email_consent FROM nba.raw_hcp_segments")
     # Facts used to explain each recommendation (nothing here feeds the model): who the HCP is, how they engaged in 2025,
     # and which channel they say they prefer.
     who = common.bq_df("SELECT hcp_id, region, specialty, practice_setting FROM nba.raw_hcp_master")
@@ -78,7 +79,7 @@ def read_inputs():
         "SELECT hcp_id, ARRAY_AGG(channel ORDER BY affinity DESC LIMIT 1)[OFFSET(0)] AS top_affinity "
         "FROM nba.raw_channel_affinity WHERE affinity IS NOT NULL GROUP BY hcp_id")
     df = rec.merge(hist, on="hcp_id", how="left")
-    for extra in (who, eng, aff):
+    for extra in (consent, who, eng, aff):
         df = df.merge(extra, on="hcp_id", how="left")
     return df.sort_values("hcp_id").reset_index(drop=True)
 

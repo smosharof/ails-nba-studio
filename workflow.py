@@ -214,7 +214,6 @@ def drift_check(cutoff):
     up = base.predict_uplift(models, enc, new)
     elig = up.copy()
     elig.columns = base.CHANNELS
-    elig.loc[new.email_consent.values == 0, "email"] = -np.inf
     ch, best = elig.idxmax(axis=1), elig.max(axis=1)
     sel = (best.rank(ascending=False, method="first") / len(new) <= 0.30) & (best > 0)
     y, act = new.nbrx_2w.values, new.action.values

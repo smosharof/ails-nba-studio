@@ -12,6 +12,8 @@ production state exactly: consent restored, the production model re-trained if i
 Layer 2 republished.
 None of this touches the original course files.
 """
+from __future__ import annotations
+
 import json
 import re
 import sys
@@ -84,7 +86,8 @@ def options():
     return {
         "consent": {"title": "I. Consent withdrawal", "layer": "Layer 2",
             "what": "Set one HCP's email consent to 0 (they opted out of email).",
-            "expect": "Layer 1: HOLD. Layer 2 gate: RUN. That HCP's email is blocked and Layer 2 switches the channel.",
+            "expect": "Layer 2 runs immediately on injection. That HCP's email is blocked and switched to the next-best "
+                      "allowed channel. Gate 1: HOLD. Gate 2 gate: SKIP (already current).",
             "candidates": cands("email")},
         "rewind": {"title": "II. Rewind the model", "layer": "Layer 1 + Layer 2",
             "what": "Retrain Layer 1 only through an earlier week, as if the latest outcomes had not arrived yet.",
@@ -96,7 +99,7 @@ def options():
 
 
 # ---------------------------------------------------------------------------------------- injections
-def inject_consent_withdrawal(hcp_id):
+def inject_consent_withdrawal(hcp_id: str) -> dict[str, object]:
     ensure_tables()
     _check_hcp(hcp_id)
     before = common.bq_query(f"SELECT email_consent FROM nba.raw_hcp_segments WHERE hcp_id = '{hcp_id}'")
@@ -106,7 +109,10 @@ def inject_consent_withdrawal(hcp_id):
         raise ValueError(f"{hcp_id} already has no email consent")
     common.bq_query(f"UPDATE nba.raw_hcp_segments SET email_consent = 0 WHERE hcp_id = '{hcp_id}'")
     cid = _log_change("consent", hcp_id, {"email_consent_before": int(before[0]["email_consent"])})
+    out, meta = layer2.compute()
+    layer2.publish(out)
     return {"option": "consent", "change_id": cid, "hcp_id": hcp_id,
+            "layer2": layer2.summarize(out, meta),
             "summary": f"Set email consent to 0 for {hcp_id} (was {int(before[0]['email_consent'])})."}
 
 

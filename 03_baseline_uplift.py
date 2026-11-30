@@ -9,6 +9,8 @@ rows and writes recommendations to nba.recommendations.
 
 Run:  python3 -I 03_baseline_uplift.py        (needs gcloud + bq on PATH)
 """
+from __future__ import annotations
+
 import os
 import sys
 from datetime import datetime, timezone
@@ -39,7 +41,7 @@ NUM = [
     "calls_4w", "emails_4w", "digital_4w", "weeks_since_call", "trailing_nbrx_wk",
     "years_in_practice", "pct_medicare", "pct_commercial", "pct_medicaid",
     "mean_patient_age", "pct_cvd_comorbid", "glucoren_reject_rate", "decile",
-    "email_consent", "h_market_trx_mo", "h_glucoren_trx_mo", "h_glucoren_nbrx_mo",
+    "h_market_trx_mo", "h_glucoren_trx_mo", "h_glucoren_nbrx_mo",
     "h_glucoren_share", "h_competitor_share", "h_net_switch", "h_rep_calls_mo",
     "h_samples_mo", "h_emails_sent_mo", "h_email_open_rate", "h_web_visits_mo",
     "aff_rep_call", "aff_remote_call", "aff_email", "aff_digital", "aff_webinar",
@@ -106,11 +108,10 @@ def oof_uplift(df, repeats=3, folds=5, seed=SEED):
     return pd.DataFrame(acc / repeats, index=df.index, columns=[f"uplift_{c}" for c in CHANNELS])
 
 
-def choose(up, consent):
-    """Argmax over eligible channels; 'none' if nothing beats zero. Email needs consent."""
+def choose(up: pd.DataFrame) -> tuple[pd.Series, pd.Series]:
+    """Argmax over channel uplift; 'none' if nothing beats zero."""
     u = up[[f"uplift_{c}" for c in CHANNELS]].copy()
     u.columns = CHANNELS
-    u.loc[consent.values == 0, "email"] = -np.inf
     best = u.idxmax(axis=1)
     return best.where(u.max(axis=1) > 0, "none"), u.max(axis=1).clip(lower=0)
 
@@ -136,9 +137,9 @@ def evaluate(df):
     test = pd.concat([test, up], axis=1)
 
     # ---- evaluation: policy value (IPW) with HCP-cluster bootstrap ---------------
-    pol_model, _ = choose(up, test["email_consent"])
+    pol_model, _ = choose(up)
     policies = {
-        "model (argmax uplift, consent-aware)": pol_model,
+        "model (argmax uplift)": pol_model,
         "always call": pd.Series("call", index=test.index),
         "always email": pd.Series("email", index=test.index),
         "always digital": pd.Series("digital", index=test.index),
@@ -165,7 +166,7 @@ def evaluate(df):
     # paired bootstrap: model minus best single channel
     best_single = max(["always call", "always email", "always digital"],
                       key=lambda k: pol.set_index("policy").loc[k, "value_nbrx_2w"])
-    diff = np.array(boots["model (argmax uplift, consent-aware)"]) - np.array(boots[best_single])
+    diff = np.array(boots["model (argmax uplift)"]) - np.array(boots[best_single])
     print("\n=== Policy value on held-out HCPs (IPW, mean NBRx per HCP-week) ===")
     print(pol.to_string(index=False))
     print(f"\nModel minus best single channel ({best_single}): "
@@ -200,7 +201,7 @@ def score_and_write(df, model_version=None, pol=None, cal=None, write_files=True
                     "QUALIFY ROW_NUMBER() OVER (PARTITION BY hcp_id ORDER BY week DESC) = 1 ORDER BY hcp_id")
     latest = latest.drop_duplicates("hcp_id").reset_index(drop=True)
     up = predict_uplift(models, enc, latest)
-    rec_ch, rec_up = choose(up, latest["email_consent"])
+    rec_ch, rec_up = choose(up)
 
     # ---- segmentation (KMeans, k=5) ----------------------------------------------------
     seg_cols = ["h_glucoren_share", "h_market_trx_mo", "trailing_nbrx_wk",
@@ -216,7 +217,6 @@ def score_and_write(df, model_version=None, pol=None, cal=None, write_files=True
         "uplift_call": up.uplift_call.round(5),
         "uplift_email": up.uplift_email.round(5),
         "uplift_digital": up.uplift_digital.round(5),
-        "email_consent": latest.email_consent.astype(int),
         "recommended_channel": rec_ch.values,
         "expected_uplift": rec_up.round(5).values,
         "model_version": model_version,
