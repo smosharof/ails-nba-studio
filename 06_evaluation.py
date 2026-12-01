@@ -35,7 +35,7 @@ def oof_predictions(df):
 def select(df, oof):
     elig = oof.copy()
     elig.columns = base.CHANNELS
-    elig.loc[df["email_consent"].values == 0, "email"] = -np.inf
+    elig.loc[base.live_consent(df["hcp_id"]) == 0, "email"] = -np.inf     # the rule Layer 2 applies, read live
     ch, up = elig.idxmax(axis=1), elig.max(axis=1)
     rank = up.rank(ascending=False, method="first") / len(df)
     return ch, up, (rank <= K) & (up > 0)

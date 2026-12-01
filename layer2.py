@@ -20,6 +20,7 @@ something, so what will happen is known in advance.
 Run:  python3 -I layer2.py
 """
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -61,25 +62,32 @@ def blocked_channels(row):
     return b
 
 
-def read_inputs():
-    """Layer 1 output + each HCP's LATEST contact history and consent (latest row per HCP, not latest week)."""
-    rec = common.bq_df("SELECT * FROM nba.recommendations ORDER BY hcp_id")
-    rec = rec.drop(columns=["email_consent"], errors="ignore")      # use the fresh value below
-    hist = common.bq_df(
-        "SELECT hcp_id, calls_4w, emails_4w, digital_4w, last_action, weeks_since_call, segment, email_consent "
-        "FROM nba.uplift_train QUALIFY ROW_NUMBER() OVER (PARTITION BY hcp_id ORDER BY week DESC) = 1")
+# What Layer 2 reads. The queries do not depend on each other, so read_inputs() runs them at the same time: each costs
+# about a second of BigQuery round trip, and waiting for them one by one made a recompute several seconds slower.
+INPUT_QUERIES = {
+    "rec": "SELECT * FROM nba.recommendations ORDER BY hcp_id",
+    "hist": ("SELECT hcp_id, calls_4w, emails_4w, digital_4w, last_action, weeks_since_call, segment "
+             "FROM nba.uplift_train QUALIFY ROW_NUMBER() OVER (PARTITION BY hcp_id ORDER BY week DESC) = 1"),
+    "consent": "SELECT hcp_id, email_consent FROM nba.raw_hcp_segments",
     # Facts used to explain each recommendation (nothing here feeds the model): who the HCP is, how they engaged in 2025,
     # and which channel they say they prefer.
-    who = common.bq_df("SELECT hcp_id, region, specialty, practice_setting FROM nba.raw_hcp_master")
-    eng = common.bq_df(
-        "SELECT hcp_id, SAFE_DIVIDE(SUM(emails_opened), NULLIF(SUM(emails_sent), 0)) AS open_rate_2025, "
-        "AVG(web_visits) AS web_visits_mo_2025 FROM nba.raw_hcp_monthly WHERE CAST(month AS STRING) < '2026' GROUP BY hcp_id")
-    aff = common.bq_df(
-        "SELECT hcp_id, ARRAY_AGG(channel ORDER BY affinity DESC LIMIT 1)[OFFSET(0)] AS top_affinity "
-        "FROM nba.raw_channel_affinity WHERE affinity IS NOT NULL GROUP BY hcp_id")
-    df = rec.merge(hist, on="hcp_id", how="left")
-    for extra in (who, eng, aff):
-        df = df.merge(extra, on="hcp_id", how="left")
+    "who": "SELECT hcp_id, region, specialty, practice_setting FROM nba.raw_hcp_master",
+    "eng": ("SELECT hcp_id, SAFE_DIVIDE(SUM(emails_opened), NULLIF(SUM(emails_sent), 0)) AS open_rate_2025, "
+            "AVG(web_visits) AS web_visits_mo_2025 FROM nba.raw_hcp_monthly WHERE CAST(month AS STRING) < '2026' GROUP BY hcp_id"),
+    "aff": ("SELECT hcp_id, ARRAY_AGG(channel ORDER BY affinity DESC LIMIT 1)[OFFSET(0)] AS top_affinity "
+            "FROM nba.raw_channel_affinity WHERE affinity IS NOT NULL GROUP BY hcp_id"),
+}
+
+
+def read_inputs() -> pd.DataFrame:
+    """Layer 1 output + latest contact history per HCP and live consent from raw segments."""
+    with ThreadPoolExecutor(max_workers=len(INPUT_QUERIES)) as pool:
+        futures = {name: pool.submit(common.bq_df, sql) for name, sql in INPUT_QUERIES.items()}
+        got = {name: f.result() for name, f in futures.items()}      # a failed read raises here, as before
+    rec = got["rec"].drop(columns=["email_consent"], errors="ignore")      # use the fresh value below
+    df = rec.merge(got["hist"], on="hcp_id", how="left")
+    for name in ("consent", "who", "eng", "aff"):
+        df = df.merge(got[name], on="hcp_id", how="left")
     return df.sort_values("hcp_id").reset_index(drop=True)
 
 
@@ -168,14 +176,19 @@ def compute(budget_pct: float = BUDGET_PCT, refresh_reference: bool = False):
     return out, meta
 
 
-def publish(out: pd.DataFrame):
-    """Write recommendations_final and refresh the view that Agent 2 reads."""
+def publish(out: pd.DataFrame, refresh_view: bool = True):
+    """Write recommendations_final and refresh the view that Agent 2 reads.
+
+    The view only lists columns, so it needs rebuilding only when the table's columns change. Callers that know they
+    are republishing the same columns (a consent withdrawal) pass refresh_view=False: that saves a second or two and
+    one of BigQuery's rationed table updates."""
     common.bq_load_df(out, "recommendations_final")
-    common.bq_query(
-        "CREATE OR REPLACE VIEW nba.v_recommendations AS SELECT hcp_id, priority_rank, contact_flag, "
-        "final_channel, model_channel, substituted_from, blocked_reason, final_uplift, cluster, segment, "
-        "rationale, why_short, why_now, message_guidance, evidence_pmid, compliance_ok, model_version, scoring_week "
-        "FROM nba.recommendations_final")
+    if refresh_view:
+        common.bq_query(
+            "CREATE OR REPLACE VIEW nba.v_recommendations AS SELECT hcp_id, priority_rank, contact_flag, "
+            "final_channel, model_channel, substituted_from, blocked_reason, final_uplift, cluster, segment, "
+            "rationale, why_short, why_now, message_guidance, evidence_pmid, compliance_ok, model_version, scoring_week "
+            "FROM nba.recommendations_final")
 
 
 def summarize(out: pd.DataFrame, meta=None):

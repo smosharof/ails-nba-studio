@@ -72,7 +72,7 @@ def main():
     console.demo.active_changes = lambda: {"changes": []}
     console.demo.options = lambda: {"consent": {}}
     console.demo.reset = lambda: calls.append("reset") or {"summary": "ok"}
-    console.demo.inject_consent_withdrawal = lambda h: calls.append(f"inject {h}") or {"summary": "ok"}
+    console.demo.inject_consent_withdrawal = lambda h, say=None: (say and say("Recomputing Layer 2")) or calls.append(f"inject {h}") or {"summary": "ok"}
     def _preview(name):
         if name != "features":
             raise ValueError("unknown table")
@@ -143,7 +143,10 @@ def main():
     c, _, b = req(base, "/", headers=good); check("operator: page loads and shows who is signed in", c == 200 and "member2@example.edu" in b, c)
     check("operator: GET /api/state works", req(base, "/api/state", headers=good)[0] == 200)
     c, _, _ = req(base, "/api/preview", "POST", {}, good); check("operator: preview works", c == 200 and "preview" in calls, c)
-    c, _, _ = req(base, "/api/inject", "POST", {"option": "consent", "hcp_id": "H100001"}, good); check("operator: inject works", c == 200 and "inject H100001" in calls, c)
+    c, _, _ = req(base, "/api/inject", "POST", {"option": "consent", "hcp_id": "H100001"}, good); import time; time.sleep(0.6)
+    check("operator: a consent withdrawal is accepted and runs as a task", c == 202 and "inject H100001" in calls, c)
+    check("the task reports the stage it reached, for the page to show", [t["step"] for t in console.TASKS.values()] == ["Recomputing Layer 2"], [t.get("step") for t in console.TASKS.values()])
+    console.TASKS.clear()
     check("every change is audited with the user's email", ("member2@example.edu", "inject", {"option": "consent", "hcp_id": "H100001"}) in audits, audits)
     c, _, _ = req(base, "/api/run", "POST", {"mode": "evil"}, good); check("run mode is validated (400)", c == 400, c)
     c, _, _ = req(base, "/api/run", "POST", {"mode": "stepper"}, good); check("valid run starts", c == 202, c)
