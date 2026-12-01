@@ -81,10 +81,11 @@ def api_state(user=None):
 def api_inject(body):
     opt = body.get("option")
     if opt == "consent":
-        why = _busy(allow_when_waiting=True)
+        why = _busy()
         if why:
             return 409, {"error": why}
-        return 200, demo.inject_consent_withdrawal(body.get("hcp_id"))
+        hcp = body.get("hcp_id")
+        return 202, {"task": _task("withdraw consent", lambda: demo.inject_consent_withdrawal(hcp))}
     if opt == "rewind":
         why = _busy()
         if why:

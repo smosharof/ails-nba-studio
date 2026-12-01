@@ -108,6 +108,19 @@ def oof_uplift(df, repeats=3, folds=5, seed=SEED):
     return pd.DataFrame(acc / repeats, index=df.index, columns=[f"uplift_{c}" for c in CHANNELS])
 
 
+def live_consent(hcp_ids) -> np.ndarray:
+    """Email consent (1 or 0) today, read from the source table: the rule Layer 2 applies. An HCP with no row counts as no consent."""
+    c = common.bq_df("SELECT hcp_id, email_consent FROM nba.raw_hcp_segments").set_index("hcp_id")["email_consent"]
+    return pd.Series(hcp_ids).map(c).fillna(0).astype(int).values
+
+
+def apply_consent(up: pd.DataFrame, consent) -> pd.DataFrame:
+    """A copy of `up` with email ruled out for HCPs without consent, so a policy is judged the way Layer 2 would execute it."""
+    out = up.copy()
+    out.loc[np.asarray(consent) == 0, "uplift_email"] = -np.inf
+    return out
+
+
 def choose(up: pd.DataFrame) -> tuple[pd.Series, pd.Series]:
     """Argmax over channel uplift; 'none' if nothing beats zero."""
     u = up[[f"uplift_{c}" for c in CHANNELS]].copy()
@@ -137,9 +150,9 @@ def evaluate(df):
     test = pd.concat([test, up], axis=1)
 
     # ---- evaluation: policy value (IPW) with HCP-cluster bootstrap ---------------
-    pol_model, _ = choose(up)
+    pol_model, _ = choose(apply_consent(up, live_consent(test["hcp_id"])))
     policies = {
-        "model (argmax uplift)": pol_model,
+        "model (argmax uplift, consent-aware)": pol_model,
         "always call": pd.Series("call", index=test.index),
         "always email": pd.Series("email", index=test.index),
         "always digital": pd.Series("digital", index=test.index),
@@ -166,7 +179,7 @@ def evaluate(df):
     # paired bootstrap: model minus best single channel
     best_single = max(["always call", "always email", "always digital"],
                       key=lambda k: pol.set_index("policy").loc[k, "value_nbrx_2w"])
-    diff = np.array(boots["model (argmax uplift)"]) - np.array(boots[best_single])
+    diff = np.array(boots["model (argmax uplift, consent-aware)"]) - np.array(boots[best_single])
     print("\n=== Policy value on held-out HCPs (IPW, mean NBRx per HCP-week) ===")
     print(pol.to_string(index=False))
     print(f"\nModel minus best single channel ({best_single}): "

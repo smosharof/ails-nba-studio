@@ -1,16 +1,16 @@
-"""Offline Layer 1 and demo consent regressions. Run: python3 -I test_consent_decoupling.py."""
+"""Offline checks that Layer 1 never sees consent, and that evaluation applies the live consent rule.
+Run: python3 -I test_consent_decoupling.py."""
 from __future__ import annotations
 
 import sys
 import unittest
 from pathlib import Path
-from unittest.mock import Mock, call, patch
+from unittest.mock import patch
 
 import numpy as np
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import demo
 import workflow
 
 base = workflow.base
@@ -63,7 +63,7 @@ class Layer1ConsentTests(unittest.TestCase):
         pd.testing.assert_frame_equal(load.call_args.args[0], rec)
         self.assertEqual(load.call_args.args[1], "recommendations")
 
-    def test_drift_check_without_consent_scores_email(self) -> None:
+    def _drift(self, consent):
         df = pd.DataFrame({"hcp_id": ["H1001"] * 501,
                            "week": ["2026-06-01"] + ["2026-06-08"] * 500,
                            "action": ["email"] * 501, "nbrx_2w": [1.0] * 501})
@@ -71,53 +71,47 @@ class Layer1ConsentTests(unittest.TestCase):
                            "uplift_digital": np.full(500, 0.2)})
         with patch.object(workflow.common, "bq_df", return_value=df) as query, \
                 patch.object(base, "fit_tlearner", return_value=({}, None)), \
-                patch.object(base, "predict_uplift", return_value=up):
-            result = workflow.drift_check("2026-06-01")
+                patch.object(base, "predict_uplift", return_value=up), \
+                patch.object(base, "live_consent", return_value=np.full(500, consent)):
+            return workflow.drift_check("2026-06-01"), query
+
+    def test_drift_check_scores_email_for_consenting_hcps(self) -> None:
+        result, query = self._drift(1)
         self.assertNotIn("email_consent", query.call_args.args[0])
         self.assertEqual(result["n_new_rows"], 500)
         self.assertEqual(result["selected_contacts"], 150)
         self.assertEqual(result["predicted_uplift_per_contact"], 0.8)
         self.assertEqual(result["realized_uplift_per_contact"], 4.0)
 
+    def test_drift_check_applies_the_consent_rule_like_layer2(self) -> None:
+        # Nobody consents: the policy Layer 2 would execute never emails, so the next-best channel (digital, 0.2) is judged.
+        result, _ = self._drift(0)
+        self.assertEqual(result["predicted_uplift_per_contact"], 0.2)
+        self.assertEqual(result["realized_uplift_per_contact"], 0.0)
 
-class DemoConsentTests(unittest.TestCase):
-    def test_withdrawal_publishes_layer2_without_training_or_refresh(self) -> None:
-        out = pd.DataFrame({"hcp_id": ["H1001"]})
-        meta = {"claim_source": "cached reference"}
-        summary = {"contacts": 1, "substituted": 1}
-        operations = Mock()
-        with patch.object(demo, "ensure_tables"), patch.object(demo, "_check_hcp"), \
-                patch.object(demo.common, "bq_query", side_effect=[[{"email_consent": 1}], []]) as query, \
-                patch.object(demo, "_log_change", return_value="change1") as log, \
-                patch.object(demo.layer2, "compute", return_value=(out, meta)) as compute, \
-                patch.object(demo.layer2, "publish") as publish, \
-                patch.object(demo.layer2, "summarize", return_value=summary) as summarize, \
-                patch.object(workflow, "refresh_features") as refresh, \
-                patch.object(workflow, "retrain") as retrain:
-            for name, operation in (("query", query), ("log", log), ("compute", compute),
-                                    ("publish", publish), ("summarize", summarize)):
-                operations.attach_mock(operation, name)
-            result = demo.inject_consent_withdrawal("H1001")
-            self.assertEqual(result["layer2"], summary)
-            self.assertEqual(result["change_id"], "change1")
-            self.assertIn("UPDATE nba.raw_hcp_segments SET email_consent = 0", query.call_args.args[0])
-            self.assertEqual(operations.mock_calls[-4:], [
-                call.log("consent", "H1001", {"email_consent_before": 1}),
-                call.compute(), call.publish(out), call.summarize(out, meta),
-            ])
-            refresh.assert_not_called()
-            retrain.assert_not_called()
 
-    def test_already_withdrawn_consent_does_not_publish(self) -> None:
-        with patch.object(demo, "ensure_tables"), patch.object(demo, "_check_hcp"), \
-                patch.object(demo.common, "bq_query", return_value=[{"email_consent": 0}]) as query, \
-                patch.object(demo.layer2, "compute") as compute, \
-                patch.object(demo.layer2, "publish") as publish:
-            with self.assertRaisesRegex(ValueError, "already has no email consent"):
-                demo.inject_consent_withdrawal("H1001")
-            self.assertEqual(query.call_count, 1)
-            compute.assert_not_called()
-            publish.assert_not_called()
+class ConsentRuleInEvaluationTests(unittest.TestCase):
+    def test_live_consent_reads_the_source_table_and_treats_missing_as_no_consent(self) -> None:
+        src = pd.DataFrame({"hcp_id": ["H1", "H2"], "email_consent": [1, 0]})
+        with patch.object(base.common, "bq_df", return_value=src) as query:
+            got = base.live_consent(pd.Series(["H2", "H1", "H9"]))
+        self.assertIn("nba.raw_hcp_segments", query.call_args.args[0])
+        self.assertEqual(got.tolist(), [0, 1, 0])
+
+    def test_apply_consent_rules_out_email_only_where_consent_is_missing(self) -> None:
+        up = pd.DataFrame({"uplift_call": [0.1, 0.1], "uplift_email": [0.8, 0.8], "uplift_digital": [0.2, 0.2]})
+        masked = base.apply_consent(up, [1, 0])
+        self.assertEqual(masked.uplift_email.tolist()[0], 0.8)
+        self.assertEqual(masked.uplift_email.tolist()[1], -np.inf)
+        self.assertEqual(up.uplift_email.tolist(), [0.8, 0.8], "the input is not changed")
+        channels, _ = base.choose(masked)
+        self.assertEqual(channels.tolist(), ["email", "digital"])
+
+    def test_the_scripts_no_longer_read_consent_from_the_training_table(self) -> None:
+        for name in ("04_budgeted_eval.py", "06_evaluation.py"):
+            text = (Path(__file__).resolve().parent / name).read_text()
+            self.assertNotIn('df["email_consent"]', text, name)
+            self.assertIn("base.live_consent", text, name)
 
 
 if __name__ == "__main__":

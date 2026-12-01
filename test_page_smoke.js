@@ -78,8 +78,8 @@ function run(argv){
   ev("window.__runId='r2';document.querySelector('#btnRun').click()", 2.6);
   check('the Gate 2 pause offers only Continue and Abort', ev("Array.from(document.querySelectorAll('#trace .gate button')).map(function(b){return b.textContent}).join('|')") == 'Continue|Abort' && ev("document.body.textContent.indexOf('Try a change')") == -1 && ev("document.body.textContent.indexOf('Re-check (')") == -1);
   check('a skipped Gate 2 points operators to Admin for experiments', q('#trace .gate').indexOf('For experimentation, see Admin.') > 0 && count('#trace .gate a[target="nba-admin"]') == 1, q('#trace .gate'));
-  ev("window.__rechecks=0;new BroadcastChannel('nba-studio').postMessage({t:'changed'})", 2.2);
-  check('a change applied in another window re-checks the paused gate by itself', ev('window.__rechecks') >= 1 && q('#trace .gate').indexOf('Re-checked after your change.') > 0, ev('window.__rechecks'));
+  ev("window.__controls=0;new BroadcastChannel('nba-studio').postMessage({t:'changed'})", 2.2);
+  check('a change in another window leaves a paused gate alone: the person decides', ev('window.__controls') === 0 && q('#trace .gate').indexOf('Re-checked') == -1 && ev("Array.from(document.querySelectorAll('#trace .gate button')).map(function(b){return b.textContent}).join('|')") == 'Continue|Abort', ev('window.__controls'));
   check('the side panel is gone', count('#drawer') == 0 && count('#scrim') == 0 && count('#tab-admin #demoCard') == 1);
   ev("clearInterval(POLL);RUN=null;RUNLIVE=null;window.__runId='r1'", 0.2);
   ev("window.__runId='r1'", 0.1);
@@ -141,6 +141,12 @@ function run(argv){
   ev("window.__got=0;window.__spy=new BroadcastChannel('nba-studio');window.__spy.onmessage=function(m){if(m.data&&m.data.t==='changed')window.__got++};location.hash='#admin'", 0.5);
   ev("document.querySelector('#opts .opt .btn').click()", 1.8);
   check('applying a change tells the other windows', ev('window.__got') >= 1, ev('window.__got'));
+  check('Apply on Consent withdrawal sends the selected HCP and runs it as a task', ev('JSON.stringify(window.__injected[0])') == '{"option":"consent","hcp_id":"H100002"}', ev('JSON.stringify(window.__injected)'));
+  check('the result shows Layer 1 unchanged next to Layer 2 changed', count('#injPanel .cmpcol') == 2 && q('#injPanel .cmpcol:nth-child(1) h4') == 'Layer 1: the model' && q('#injPanel .cmpcol:nth-child(1)').indexOf('Did not change') > 0 && q('#injPanel .cmpcol:nth-child(1)').indexOf('Model version v2-thru-2026-06-29, unchanged') > 0 && q('#injPanel .cmpcol:nth-child(1)').indexOf('0 of 6,000 HCPs differ') > 0 && q('#injPanel .cmpcol:nth-child(1)').indexOf('Still prefers email for H100001') > 0 && q('#injPanel .cmpcol:nth-child(1)').indexOf('No retraining, no feature rebuild') > 0, q('#injPanel'));
+  check('...and says what Layer 2 did and how fast', q('#injPanel .cmpcol:nth-child(2) h4') == 'Layer 2: the rules' && q('#injPanel .cmpcol:nth-child(2)').indexOf('Republished in 12.3 seconds') > 0 && q('#injPanel .cmpcol:nth-child(2)').indexOf('H100001: email to call') > 0 && q('#injPanel .cmpcol:nth-child(2)').indexOf('no email consent') > 0 && q('#injPanel .cmpcol:nth-child(2)').indexOf('5 HCPs changed in total') > 0, q('#injPanel'));
+  check('the one-line summary is shown too', q('#injMsg').indexOf('Layer 1 (model) unchanged') > 0, q('#injMsg'));
+  ev("document.querySelectorAll('#opts .opt .btn')[1].click()", 1.8);
+  check('applying the other scenario clears the comparison', count('#injPanel .cmpcol') == 0 && q('#injMsg').indexOf('Layer 1 was retrained') == 0, q('#injMsg'));
   ev("window.__busy=\"'reset' is still running\";document.querySelector('#injMsg').textContent='';loadState()", 1.0);
   check('a window that did not start a task shows that one is running', q('#injMsg').indexOf('Working: reset is still running.') == 0, q('#injMsg'));
   ev("window.__busy=null;loadState()", 1.0);

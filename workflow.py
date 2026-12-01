@@ -214,6 +214,7 @@ def drift_check(cutoff):
     up = base.predict_uplift(models, enc, new)
     elig = up.copy()
     elig.columns = base.CHANNELS
+    elig.loc[base.live_consent(new["hcp_id"]) == 0, "email"] = -np.inf     # judge the policy Layer 2 executes
     ch, best = elig.idxmax(axis=1), elig.max(axis=1)
     sel = (best.rank(ascending=False, method="first") / len(new) <= 0.30) & (best > 0)
     y, act = new.nbrx_2w.values, new.action.values
@@ -438,23 +439,15 @@ def _execute(run):
         s = run.add("layer1", "Layer 1 model")
         run.done(s, "skipped", "Not retrained. " + g1["reason"], {"decision": "HOLD"})
 
-    while True:
-        s = run.add("layer2_gate", "Layer 2 gate: would anything change?")
-        out, meta, g2 = gate2()
-        run.done(s, "done", g2["reason"], {k: v for k, v in g2.items() if k != "reason"})
-        if not stepper:
-            break
+    s = run.add("layer2_gate", "Layer 2 gate: would anything change?")
+    out, meta, g2 = gate2()
+    run.done(s, "done", g2["reason"], {k: v for k, v in g2.items() if k != "reason"})
+    if stepper:
         prompt = (f"Layer 2 will {'RUN' if g2['decision'] == 'RUN' else 'be SKIPPED'}. "
                   + ("Continue to publish it." if g2["decision"] == "RUN" else "Nothing would change. Continue to skip it."))
-        a = run.wait("gate2", prompt, ["continue", "recheck", "abort"])
-        if a == "abort":
+        if run.wait("gate2", prompt, ["continue", "abort"]) == "abort":
             run.status = "aborted"
             return
-        if a == "recheck":
-            s["status"] = "superseded"
-            refresh_features()
-            continue
-        break
 
     if g2["decision"] == "RUN":
         s = run.add("layer2", "Layer 2: publish")
