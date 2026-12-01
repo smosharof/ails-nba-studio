@@ -28,7 +28,7 @@ h1,h2,h3{font-weight:500;line-height:1.25}a{color:var(--accent);text-decoration:
 table.wk{width:100%;border-collapse:collapse;font-size:.875rem}table.wk th{text-align:left;font-weight:500;color:var(--mute);font-size:.75rem;padding:8px 10px;border-bottom:1px solid var(--border)}table.wk td{padding:10px;border-bottom:1px solid var(--border);vertical-align:middle}
 tr.rw{cursor:pointer}tr.rw:hover{background:var(--surface)}table.wk td.num,table.wk td.id{font-variant-numeric:tabular-nums}table.wk td.id{font-family:var(--mono)}table.wk td.why{color:var(--mute);max-width:300px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}table.wk td.chev{color:var(--mute);width:24px}tr.rw.open td.chev{transform:rotate(180deg)}table.wk td.ck{width:1%;white-space:nowrap}
 .wk-ex{background:var(--surface);border-radius:var(--r);padding:14px 16px;margin:2px 0 6px}.wk-ex h4{font-size:.75rem;font-weight:600;color:var(--mute);letter-spacing:.04em;text-transform:uppercase;margin:0 0 4px}.wk-ex p{font-size:.875rem;margin:0 0 10px;max-width:760px}.wk-ex p.msg,.wk-ex p.study{color:var(--mute);margin:0 0 10px}.wk-ex p.study{font-size:.8125rem;margin:0}
-.wk-note{font-size:.8125rem;color:var(--mute);margin:16px 0}.wk-more{margin:12px 0}
+.wk-note{font-size:.8125rem;color:var(--mute);margin:16px 0}.asof{font-size:.8125rem;color:var(--mute)}.wk-more{margin:12px 0}
 @media (max-width:760px){#askview{height:auto}table.wk thead{display:none}table.wk,table.wk tbody,table.wk tr.rw,table.wk td{display:block}tr.rw{border:1px solid var(--border);border-radius:var(--r);padding:10px 12px;margin:0 0 10px;position:relative}tr.rw td{border:0;padding:2px 0}table.wk td.ck{position:absolute;right:10px;top:10px;width:auto}table.wk td.chev,table.wk td.rep{display:none}table.wk td.why{white-space:normal;max-width:none;margin-top:4px}tr.wk-exr td:first-child{display:none}tr.wk-exr,tr.wk-exr td{display:block}.wk-bar{flex:1}}
 .tab-btn:hover{color:var(--accent)}.tab-btn.active{color:var(--accent);border-bottom-color:var(--accent)}
 .who{font-size:.8125rem;color:var(--mute);white-space:nowrap}
@@ -136,8 +136,8 @@ table{border-collapse:collapse;width:100%;font-size:.8125rem;margin-top:8px}th,t
   <div class="hero"><h1>Recommender</h1>
     <p><b class="for">For field reps.</b> See who to contact this week and why, or ask questions about the recommendations.</p></div>
   <div class="vsw" role="tablist" aria-label="Recommender views"><button type="button" class="on" id="vwList" role="tab" aria-selected="true">This week's list</button><button type="button" id="vwAsk" role="tab" aria-selected="false">Ask</button></div>
-  <p class="vdesc" id="descList">Your contacts for this week in priority order, with the reason for each HCP and the approved message. Calls are yours to make and tick off; emails go out through Marketing Cloud and digital through the agency, shown so you know what each HCP is receiving. Filter by rep or channel and download the list as a CSV. Reps and the monthly target are simulated.</p>
-  <p class="vdesc" id="descAsk" hidden>Ask about what the <a href="#trainer">Trainer</a> publishes: who to contact, through which channel, and why. The assistant reads only the recommendation data and cannot change anything, and messages come from pre-approved wording. For counts or comparisons it writes a read-only query, and the SQL is shown under the answer.</p>
+  <p class="vdesc" id="descList">Your contacts for this week in priority order, with the reason for each HCP and the approved message. Calls are yours to make and tick off; emails go out through Marketing Cloud and digital through the agency, shown so you know what each HCP is receiving. Filter by rep or channel and download the list as a CSV. Reps and the monthly target are simulated, and the data was loaded once: the refresh rates under "Data as of" are the planned schedule.</p>
+  <p class="vdesc" id="descAsk" hidden>Ask about what the <a href="#trainer">Trainer</a> publishes: who to contact, through which channel, and why. The assistant reads only the recommendation data and cannot change anything, and messages come from pre-approved wording. For counts or comparisons it writes a read-only query, and the SQL is shown under the answer. Each answer from the data ends with the dates it covers; the refresh rates are the planned schedule.</p>
   <section id="wkview">
     <div class="wk-tools">
       <label class="mute">Rep <select id="wkRep" aria-label="Filter by rep"><option value="all">All reps</option></select></label>
@@ -145,6 +145,7 @@ table{border-collapse:collapse;width:100%;font-size:.8125rem;margin-top:8px}th,t
       <a class="btn btn--secondary btn--outline btn--sm" id="wkCsv" href="/api/week.csv" download>Download CSV</a>
     </div>
     <div class="wk-prog" id="wkProg"></div>
+    <p class="asof" id="wkAsOf"></p>
     <div id="wkBody"><span class="mute"><span class="spin"></span>Loading this week's contacts...</span></div>
     <p class="wk-note" id="wkNote"></p>
   </section>
@@ -233,7 +234,7 @@ function wkProgress(){const p=WK.prog,e=$('#wkProg');e.textContent='';if(!p.targ
 function wkRender(){
  const sel=$('#wkRep');if(sel.options.length<=1&&WK.reps){WK.reps.forEach(r=>{const o=el('option','',r);o.value=r;sel.append(o)})}sel.value=WK.rep;
  const ch=$('#wkChips');ch.textContent='';[['all','All'],['call','Call'],['email','Email'],['digital','Digital']].forEach(([k,l])=>{const c=el('button','chip'+(WK.channel===k?' selected':''),l);c.type='button';c.onclick=()=>{WK.channel=k;loadWeek(false)};ch.append(c)});
- $('#wkCsv').href='/api/week.csv'+(wkQuery()?'?'+wkQuery():'');$('#wkCsv').textContent={email:'Export for Marketing Cloud',digital:'Export for agency'}[WK.channel]||'Download CSV';wkProgress();
+ $('#wkCsv').href='/api/week.csv'+(wkQuery()?'?'+wkQuery():'');$('#wkCsv').textContent={email:'Export for Marketing Cloud',digital:'Export for agency'}[WK.channel]||'Download CSV';wkProgress();$('#wkAsOf').textContent=WK.asof?'Data as of: '+WK.asof.line:'';
  const body=$('#wkBody');body.textContent='';
  if(!WK.rows.length){body.append(el('p','mute','No contacts for this selection.'))}
  else{const t=el('table','wk');const hd=el('thead');const hr=el('tr');['Done / status','Rank','HCP','Channel','Segment','Rep','Why, in short',''].forEach(h=>hr.append(el('th','',h)));hd.append(hr);t.append(hd);const tb=el('tbody');
@@ -246,6 +247,7 @@ function wkRender(){
    tr.append(ck,el('td','num',r.rank),el('td','id',r.hcp_id),pill,el('td','sgm',r.segment),el('td','rep',r.rep),el('td','why',r.short),el('td','chev','▾'));
    const ex=el('tr','wk-exr');ex.hidden=!WK.open.has(r.hcp_id);const exc=el('td');exc.colSpan=7;const box=el('div','wk-ex');
    box.append(el('h4','','Why this HCP now'),el('p','',r.why||'No reason on file.'),el('h4','','Approved message'),el('p','msg',r.message||'None.'));
+   if(WK.asof)box.append(el('h4','','Data as of'),el('p','asof',WK.asof.line));
    if(r.study)box.append(el('p','study','Comparator-class study, not about GLUCOREN (PubMed '+r.pmid+'): '+r.study));
    exc.append(box);ex.append(el('td'),exc);
    tr.onclick=()=>{const o=ex.hidden;ex.hidden=!o;tr.classList.toggle('open',o);if(o)WK.open.add(r.hcp_id);else WK.open.delete(r.hcp_id)};
@@ -254,7 +256,7 @@ function wkRender(){
   if(WK.rows.length<WK.total){const m=el('button','btn btn--secondary btn--outline btn--sm wk-more','Show more');m.type='button';m.onclick=()=>loadWeek(true);body.append(m)}}
  if(!$('#wkNote').classList.contains('err'))$('#wkNote').textContent='Showing '+WK.rows.length+' of '+WK.total.toLocaleString()+' contacts, highest priority first. Click a row for the full reason and the approved message.'}
 async function loadWeek(more,quiet){const off=more?WK.rows.length:0;
- try{const d=await api('/api/week?'+wkQuery({offset:off,limit:25}));WK.rows=more?WK.rows.concat(d.rows):d.rows;WK.total=d.total;WK.prog=d.progress;WK.reps=d.reps;WK.loaded=true;WK.t=Date.now();
+ try{const d=await api('/api/week?'+wkQuery({offset:off,limit:25}));WK.rows=more?WK.rows.concat(d.rows):d.rows;WK.total=d.total;WK.prog=d.progress;WK.reps=d.reps;WK.asof=d.data_as_of;WK.loaded=true;WK.t=Date.now();
   $('#wkNote').className='wk-note';wkRender()}
  catch(e){if(quiet===true&&WK.loaded)return;$('#wkBody').textContent='';say('#wkNote','Could not load the list: '+e.message,true)}}
 function wkRefresh(){WK.t=0;if(CURTAB==='recommender'&&WK.view==='list'&&WK.loaded)loadWeek(false,true)}
@@ -344,7 +346,7 @@ starters(LOOKUPS,'#starters-lookup');starters(ANALYZE,'#starters-sql');
 const ICON_COPY='<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg>',ICON_OK='<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg>';
 $('#askForm').onsubmit=async e=>{e.preventDefault();const q=$('#q').value.trim();if(!q)return;const chat=$('#chat');
  chat.append(el('div','msg me',q));$('#clearChat').style.visibility='visible';$('#q').value='';const w=el('div','msg bot');w.innerHTML='<span class="spin"></span>Thinking...';chat.append(w);chat.scrollTop=chat.scrollHeight;$('#btnAsk').disabled=true;
- try{const r=await api('/api/ask',{question:q});w.innerHTML=md(r.answer||'(no answer)');if(r.sql){const d=el('details','sqlbox');d.append(el('summary','','SQL used'+(r.sql_rows!=null?' · '+r.sql_rows+(r.sql_rows===1?' row':' rows'):'')));const pre=el('pre','',r.sql);const cb=el('button','iconbtn');cb.type='button';cb.title='Copy SQL';cb.setAttribute('aria-label','Copy SQL');cb.innerHTML=ICON_COPY;cb.onclick=async()=>{try{await navigator.clipboard.writeText(r.sql);cb.innerHTML=ICON_OK;cb.title='Copied'}catch(e){cb.title='Copy failed'}setTimeout(()=>{cb.innerHTML=ICON_COPY;cb.title='Copy SQL'},1500)};const sw=el('div','sqlwrap');sw.append(pre,cb);d.append(sw);w.append(d)}}catch(err){w.textContent='Sorry: '+err.message}
+ try{const r=await api('/api/ask',{question:q});w.innerHTML=md(r.answer||'(no answer)');if(r.data_as_of)w.append(el('p','asof','Data as of: '+r.data_as_of));if(r.sql){const d=el('details','sqlbox');d.append(el('summary','','SQL used'+(r.sql_rows!=null?' · '+r.sql_rows+(r.sql_rows===1?' row':' rows'):'')));const pre=el('pre','',r.sql);const cb=el('button','iconbtn');cb.type='button';cb.title='Copy SQL';cb.setAttribute('aria-label','Copy SQL');cb.innerHTML=ICON_COPY;cb.onclick=async()=>{try{await navigator.clipboard.writeText(r.sql);cb.innerHTML=ICON_OK;cb.title='Copied'}catch(e){cb.title='Copy failed'}setTimeout(()=>{cb.innerHTML=ICON_COPY;cb.title='Copy SQL'},1500)};const sw=el('div','sqlwrap');sw.append(pre,cb);d.append(sw);w.append(d)}}catch(err){w.textContent='Sorry: '+err.message}
  $('#btnAsk').disabled=false;chat.scrollTop=chat.scrollHeight};
 $('#hintsToggle').onclick=()=>{const o=$('#hints').classList.toggle('open');$('#hintsToggle').setAttribute('aria-expanded',o)};
 $('#clearChat').onclick=()=>{$('#chat').innerHTML='';$('#clearChat').style.visibility='hidden';$('#q').focus()};

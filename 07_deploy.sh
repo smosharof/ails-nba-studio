@@ -104,7 +104,7 @@ deploy_console_public() {
   local secrets; secrets="$(login_secrets)" || exit 1
   smoke_gate
   local d="$STAGE_ROOT/console"; rm -rf "$d"; mkdir -p "$d/outputs"
-  cp "$HERE"/{common.py,compliance.py,layer2.py,explain.py,workflow.py,demo.py,fieldview.py,console.py,console_page.html,agent2.py,answer_check.py,sqltool.py,webauth.py,03_baseline_uplift.py,02_build_features.sql} "$d/"
+  cp "$HERE"/{common.py,compliance.py,layer2.py,explain.py,workflow.py,demo.py,fieldview.py,console.py,console_page.html,agent2.py,answer_check.py,data_dates.py,sqltool.py,webauth.py,03_baseline_uplift.py,02_build_features.sql} "$d/"
   [ -f "$HERE/outputs/public_reference.json" ] && cp "$HERE/outputs/public_reference.json" "$d/outputs/"
   [ -f "$HERE/outputs/evaluation.json" ] && cp "$HERE/outputs/evaluation.json" "$d/outputs/"
   cat > "$d/Dockerfile" <<'DOCKER'

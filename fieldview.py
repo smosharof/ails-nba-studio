@@ -15,6 +15,7 @@ import re
 import threading
 
 import common
+import data_dates
 
 REC = "nba.recommendations_final"
 ACT = "nba.rep_activity"
@@ -105,7 +106,8 @@ def week(rep=None, channel=None, offset=0, limit=PAGE_DEFAULT):
     total = int(common.bq_query(f"SELECT COUNT(*) AS n FROM {REC} r JOIN nba.raw_hcp_master m USING (hcp_id) WHERE {where}")[0]["n"])
     meta = common.bq_query(f"SELECT ANY_VALUE(model_version) AS mv, CAST(MAX(scoring_week) AS STRING) AS wk FROM {REC}")[0]
     return {"rows": [_shape(r) for r in rows], "total": total, "offset": offset, "limit": limit,
-            "progress": progress(rep), "reps": list(REPS), "scoring_week": meta["wk"], "model_version": meta["mv"]}
+            "progress": progress(rep), "reps": list(REPS), "scoring_week": meta["wk"], "model_version": meta["mv"],
+            "data_as_of": data_dates.as_of()}
 
 
 def _cell(v):
@@ -125,10 +127,12 @@ def csv_text(rep=None, channel=None):
     rows = common.bq_query(_ROWS_SQL.format(act=ACT, rec=REC, where=_where(rep, channel), limit=f"LIMIT {CSV_MAX}"))
     buf = io.StringIO()
     w = csv.writer(buf)
-    w.writerow(["rank", "hcp_id", "channel", "carried out by", "segment", "region", "rep (simulated)", "why", "approved_message", "done (calls only)"])
+    w.writerow(["rank", "hcp_id", "channel", "carried out by", "segment", "region", "rep (simulated)", "why", "approved_message", "done (calls only)",
+                "data as of (refresh = planned schedule)"])
+    as_of = data_dates.as_of()["line"]       # the file travels without the page, so each row carries its dates
     for r in map(_shape, rows):
         w.writerow([_cell(x) for x in (r["rank"], r["hcp_id"], r["channel"], r["by"], r["segment"], r["region"], r["rep"], r["why"],
-                                       r["message"], "yes" if r["done"] else "")])
+                                       r["message"], "yes" if r["done"] else "", as_of)])
     return buf.getvalue()
 
 
