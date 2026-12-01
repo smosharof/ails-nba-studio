@@ -139,7 +139,9 @@ function run(argv){
   ev("window.__stateCalls=0;LASTFOCUS=0;new BroadcastChannel('nba-studio').postMessage({t:'changed'})", 1.2);
   check('a message from another window refreshes the status immediately', ev('window.__stateCalls') >= 1, ev('window.__stateCalls'));
   ev("window.__got=0;window.__spy=new BroadcastChannel('nba-studio');window.__spy.onmessage=function(m){if(m.data&&m.data.t==='changed')window.__got++};location.hash='#admin'", 0.5);
-  ev("document.querySelector('#opts .opt .btn').click()", 1.8);
+  ev("document.querySelector('#opts .opt .btn').click()", 0.4);
+  check('while the withdrawal runs, the page says which stage it is in', q('#injMsg') == 'Working: Recomputing Layer 2...', q('#injMsg'));
+  ev("1", 1.8);
   check('applying a change tells the other windows', ev('window.__got') >= 1, ev('window.__got'));
   check('Apply on Consent withdrawal sends the selected HCP and runs it as a task', ev('JSON.stringify(window.__injected[0])') == '{"option":"consent","hcp_id":"H100002"}', ev('JSON.stringify(window.__injected)'));
   check('the result shows Layer 1 unchanged next to Layer 2 changed', count('#injPanel .cmpcol') == 2 && q('#injPanel .cmpcol:nth-child(1) h4') == 'Layer 1: the model' && q('#injPanel .cmpcol:nth-child(1)').indexOf('Did not change') > 0 && q('#injPanel .cmpcol:nth-child(1)').indexOf('Model version v2-thru-2026-06-29, unchanged') > 0 && q('#injPanel .cmpcol:nth-child(1)').indexOf('0 of 6,000 HCPs differ') > 0 && q('#injPanel .cmpcol:nth-child(1)').indexOf('Still prefers email for H100001') > 0 && q('#injPanel .cmpcol:nth-child(1)').indexOf('No retraining, no feature rebuild') > 0, q('#injPanel'));

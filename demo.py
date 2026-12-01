@@ -86,10 +86,10 @@ def options():
 
 
 # ---------------------------------------------------------------------------------------- injections
-def inject_consent_withdrawal(hcp_id):
+def inject_consent_withdrawal(hcp_id, progress=None):
     """Withdraw one HCP's email consent through the real rule (consent.withdraw) and log it so Reset can undo it."""
     ensure_tables()
-    res = consent.withdraw(hcp_id)
+    res = consent.withdraw(hcp_id, progress)
     cid = _log_change("consent", hcp_id, {"email_consent_before": res["email_consent_before"]})
     return {"option": "consent", "change_id": cid, **res}
 

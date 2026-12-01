@@ -19,7 +19,7 @@ window.addEventListener('unhandledrejection', function(e){ window.__errs.push('r
     '/api/table': function(u){ var n=decodeURIComponent((u.split('name=')[1]||'')); var restricted=['run_log','demo_changes'].indexOf(n)>=0;
         return {table:n,columns:restricted?['run_ts','agent','step']:cols,rows:[1,2,3,4,5].map(function(i){ return (restricted?['run_ts','agent','step']:cols).map(function(c){ return c+'_'+i; }); }),restricted:restricted,note:restricted?'Sensitive columns are hidden for this table.':null}; },
     '/api/inject': function(u,o){ var b=JSON.parse(o.body); window.__injected=(window.__injected||[]); window.__injected.push(b); return {task:b.option==='consent'?'t1':'t2'}; },
-    '/api/task/t1': function(){ return {id:'t1',status:'done',summary:{option:'consent',hcp_id:'H100001',email_consent_before:1,seconds:12.3,
+    '/api/task/t1': function(){ window.__t1polls=(window.__t1polls||0)+1; if(window.__t1polls===1) return {id:'t1',status:'running',step:'Recomputing Layer 2',summary:null}; return {id:'t1',status:'done',summary:{option:'consent',hcp_id:'H100001',email_consent_before:1,seconds:12.3,
         summary:'Email consent withdrawn for H100001. Layer 1 (model) unchanged: 0 of 6,000 HCPs differ.',
         layer1:{model_version:'v2-thru-2026-06-29',model_channel:'email',hcps_changed:0,total:6000},
         layer2:{hcps_changed:5,total:6000,before:'email',after:'call',reason:'email blocked: no email consent -> substituted call',examples:[]}}}; },

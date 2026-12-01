@@ -296,7 +296,7 @@ function showCompare(r){const p=$('#injPanel');p.textContent='';if(!r||!r.layer1
   col('Layer 2: the rules','Republished in '+r.seconds+' seconds',[r.hcp_id+': '+b.before+' to '+b.after,b.reason,b.hcps_changed+' HCP'+(b.hcps_changed===1?'':'s')+' changed in total']));
  p.append(w)}
 async function waitTask(id){say('#injMsg','Working...');for(;;){const t=await api('/api/task/'+id);if(t.status==='done'){say('#injMsg',(t.summary&&t.summary.summary)||'Done.');showCompare(t.summary);return}
- if(t.status==='failed')throw new Error(t.error);await new Promise(r=>setTimeout(r,2000))}}
+ if(t.status==='failed')throw new Error(t.error);if(t.step)say('#injMsg','Working: '+t.step+'...');await new Promise(r=>setTimeout(r,1000))}}
 $('#btnReset').onclick=async()=>{if(!confirm('Reset all demo changes and restore production?'))return;$('#injPanel').textContent='';const b=$('#btnReset');b.disabled=true;say('#injMsg','Resetting to production...');
  try{const r=await api('/api/reset',{});await waitTask(r.task);await loadState();loadData();await loadOpts();$('#prev').innerHTML='';tellOthers()}catch(e){say('#injMsg',e.message,true)}b.disabled=false};
 /* ---- preview ---- */

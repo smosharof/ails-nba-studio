@@ -53,8 +53,9 @@ class World:
                 raise self.compute_error
             return self.out, {"claim_source": "x"}
 
-        def publish(out):
+        def publish(out, refresh_view=True):
             self.log.append(("publish",))
+            self.refresh_view = refresh_view
             if self.publish_error:
                 raise self.publish_error
         layer2.compute, layer2.publish = compute, publish
@@ -74,8 +75,10 @@ def main():
     # ---- the happy path ---------------------------------------------------------------------------------
     with World() as w:
         res = consent.withdraw("H100000")
-    check("it records the withdrawal, then recomputes Layer 2 and publishes, in that order",
-          w.steps() == ["select", "read_published", "update to 0", "compute", "publish"], w.steps())
+    s = w.steps()
+    check("it checks, records the withdrawal, recomputes Layer 2, then publishes, in that order",
+          s.index("select") < s.index("update to 0") < s.index("compute") < s.index("publish") and sorted(s) == sorted(["select", "read_published", "update to 0", "compute", "publish"]), s)
+    check("the 'before' snapshot is read before anything is published", s.index("read_published") < s.index("publish"), s)
     check("it touches only the segments table: no training, no feature rebuild, no table creation",
           all("raw_hcp_segments" in e[1] for e in w.log if e[0] == "sql") and not hasattr(consent, "workflow") and not any(
               x in e[1] for e in w.log if e[0] == "sql" for x in ("uplift_train", "features", "CREATE", "recommendations ")))
@@ -86,6 +89,21 @@ def main():
     check("Layer 2 counts the HCPs it changed", res["layer2"]["hcps_changed"] == 1 and res["layer2"]["total"] == 3, res["layer2"])
     check("it reports how long it took and says both layers in one line", res["seconds"] >= 0 and "Layer 1 (model) unchanged" in res["summary"] and "Layer 2 (rules) republished" in res["summary"], res["summary"])
     check("it returns the old consent so Reset can restore it", res["email_consent_before"] == 1)
+
+    # ---- speed: progress messages, timings, and the view is only rebuilt when the columns changed ------------------
+    msgs = []
+    with World() as w:
+        res = consent.withdraw("H100000", msgs.append)
+    check("it reports each stage as it starts", msgs == ["Recording the withdrawal", "Recomputing Layer 2", "Publishing"], msgs)
+    t = res["timings"]
+    check("it reports stage timings in order, ending at the total", list(t) == ["recorded", "recomputed", "published"] and t["recorded"] <= t["recomputed"] <= t["published"] <= res["seconds"], (t, res["seconds"]))
+    check("same columns as the published table: the view is not rebuilt", w.refresh_view is False, w.refresh_view)
+    with World(published=pd.DataFrame()) as w:
+        consent.withdraw("H100000")
+    check("nothing published yet: the view is built", w.refresh_view is True, w.refresh_view)
+    with World(published=frame(3, final_channel="email", model_channel="email").drop(columns=["why_now"])) as w:
+        consent.withdraw("H100000")
+    check("the published table lacks a column: the view is rebuilt", w.refresh_view is True, w.refresh_view)
 
     # ---- the withdrawal changes other HCPs through the budget: it says so ----------------------------------
     with World(out=frame(3, final_channel="email", model_channel="email").assign(final_channel=["call", "none (below budget)", "email"], contact_flag=[True, False, True])) as w:
@@ -105,13 +123,13 @@ def main():
     # ---- refusals write nothing --------------------------------------------------------------------------
     with World(consent_value=0) as w:
         msg = raises(consent.withdraw, "H100000")
-    check("an HCP who already withdrew is refused, and nothing is recomputed or written", msg and "already has no email consent" in msg and w.steps() == ["select"], (msg, w.steps()))
+    check("an HCP who already withdrew is refused, and nothing is recomputed or written", msg and "already has no email consent" in msg and "compute" not in w.steps() and not any(x.startswith("update") for x in w.steps()), (msg, w.steps()))
     with World(known=False) as w:
         msg = raises(consent.withdraw, "H100000")
-    check("an unknown HCP is refused", msg and "not in the HCP segment table" in msg and w.steps() == ["select"], (msg, w.steps()))
+    check("an unknown HCP is refused", msg and "not in the HCP segment table" in msg and "compute" not in w.steps() and not any(x.startswith("update") for x in w.steps()), (msg, w.steps()))
     with World() as w:
         msgs = [raises(consent.withdraw, x) for x in ("H1; DROP", "", None, "h100000")]
-    check("a malformed id is refused before any SQL runs", all(m and "must look like" in m for m in msgs) and w.log == [], (msgs, w.log))
+    check("a malformed id is refused before any SQL runs or anything is read", all(m and "must look like" in m for m in msgs) and w.log == [], (msgs, w.log))
     with World() as w:
         a, b = raises(consent.set_consent, "H100000", 2), raises(consent.set_consent, "bad", 1)
     check("set_consent only takes 0 or 1 and a real-looking id", a and b and w.log == [], (a, b))
@@ -121,11 +139,13 @@ def main():
     logged = []
     demo.ensure_tables = lambda: None
     demo._log_change = lambda option, hcp, detail: logged.append((option, hcp, detail)) or "chg1"
-    consent.withdraw = lambda h: {"hcp_id": h, "email_consent_before": 1, "summary": "s", "layer1": {}, "layer2": {}}
+    seen = []
+    consent.withdraw = lambda h, progress=None: seen.append(progress) or {"hcp_id": h, "email_consent_before": 1, "summary": "s", "layer1": {}, "layer2": {}}
     try:
-        r = demo.inject_consent_withdrawal("H100000")
+        r = demo.inject_consent_withdrawal("H100000", "the-progress-callback")
     finally:
         demo.ensure_tables, demo._log_change, consent.withdraw = saved
+    check("the progress callback reaches the rule", seen == ["the-progress-callback"], seen)
     check("the Admin scenario goes through the real rule and logs the old value", logged == [("consent", "H100000", {"email_consent_before": 1})] and r["option"] == "consent" and r["change_id"] == "chg1" and r["hcp_id"] == "H100000", (logged, r))
 
     # ---- Reset restores consent and republishes Layer 2, without rebuilding features -------------------------------
