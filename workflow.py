@@ -43,7 +43,7 @@ _spec.loader.exec_module(base)
 AGENT = "agent1-workflow"
 MIN_NEW_WEEKS = 2                       # Gate 1 rule
 ORIGINAL_MAX_WEEK = "2026-06-29"        # last week of the original course data
-BASELINE_VERSION = "v2-thru-2026-06-29"  # the production model version the demo resets to
+BASELINE_VERSION = "v3-thru-2026-06-29"  # the production model version the demo resets to (v3: consent is no longer a model input)
 WAIT_TIMEOUT_S = 20 * 60                # a paused run is abandoned after this long
 
 
