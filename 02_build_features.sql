@@ -40,7 +40,7 @@ SELECT
   m.hcp_id, m.specialty, m.region, m.state, m.practice_setting, m.years_in_practice,
   m.pct_medicare, m.pct_commercial, m.pct_medicaid, m.mean_patient_age,
   m.pct_cvd_comorbid, m.glucoren_reject_rate,
-  s.segment, s.growth_group, s.decile, s.email_consent,
+  s.segment, s.growth_group, s.decile,
   h.* EXCEPT (hcp_id),
   a.* EXCEPT (hcp_id),
   -- Real CMS Part D benchmark (data year 2024) for this HCP's specialty and state; falls back to the

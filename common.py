@@ -105,7 +105,7 @@ def bq_load_df(df, table: str):
               body, raw=True, headers={"Content-Type": f"multipart/related; boundary={boundary}"})
     jid = r["jobReference"]["jobId"]
     while r["status"]["state"] != "DONE":
-        time.sleep(1)
+        time.sleep(0.3)         # a small load usually finishes within a second; poll quickly
         r = _call(f"https://bigquery.googleapis.com/bigquery/v2/projects/{PROJECT}/jobs/{jid}"
                   f"?location={BQ_LOCATION}", method="GET")
     if r["status"].get("errorResult"):

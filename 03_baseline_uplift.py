@@ -9,6 +9,8 @@ rows and writes recommendations to nba.recommendations.
 
 Run:  python3 -I 03_baseline_uplift.py        (needs gcloud + bq on PATH)
 """
+from __future__ import annotations
+
 import os
 import sys
 from datetime import datetime, timezone
@@ -39,7 +41,7 @@ NUM = [
     "calls_4w", "emails_4w", "digital_4w", "weeks_since_call", "trailing_nbrx_wk",
     "years_in_practice", "pct_medicare", "pct_commercial", "pct_medicaid",
     "mean_patient_age", "pct_cvd_comorbid", "glucoren_reject_rate", "decile",
-    "email_consent", "h_market_trx_mo", "h_glucoren_trx_mo", "h_glucoren_nbrx_mo",
+    "h_market_trx_mo", "h_glucoren_trx_mo", "h_glucoren_nbrx_mo",
     "h_glucoren_share", "h_competitor_share", "h_net_switch", "h_rep_calls_mo",
     "h_samples_mo", "h_emails_sent_mo", "h_email_open_rate", "h_web_visits_mo",
     "aff_rep_call", "aff_remote_call", "aff_email", "aff_digital", "aff_webinar",
@@ -106,11 +108,23 @@ def oof_uplift(df, repeats=3, folds=5, seed=SEED):
     return pd.DataFrame(acc / repeats, index=df.index, columns=[f"uplift_{c}" for c in CHANNELS])
 
 
-def choose(up, consent):
-    """Argmax over eligible channels; 'none' if nothing beats zero. Email needs consent."""
+def live_consent(hcp_ids) -> np.ndarray:
+    """Email consent (1 or 0) today, read from the source table: the rule Layer 2 applies. An HCP with no row counts as no consent."""
+    c = common.bq_df("SELECT hcp_id, email_consent FROM nba.raw_hcp_segments").set_index("hcp_id")["email_consent"]
+    return pd.Series(hcp_ids).map(c).fillna(0).astype(int).values
+
+
+def apply_consent(up: pd.DataFrame, consent) -> pd.DataFrame:
+    """A copy of `up` with email ruled out for HCPs without consent, so a policy is judged the way Layer 2 would execute it."""
+    out = up.copy()
+    out.loc[np.asarray(consent) == 0, "uplift_email"] = -np.inf
+    return out
+
+
+def choose(up: pd.DataFrame) -> tuple[pd.Series, pd.Series]:
+    """Argmax over channel uplift; 'none' if nothing beats zero."""
     u = up[[f"uplift_{c}" for c in CHANNELS]].copy()
     u.columns = CHANNELS
-    u.loc[consent.values == 0, "email"] = -np.inf
     best = u.idxmax(axis=1)
     return best.where(u.max(axis=1) > 0, "none"), u.max(axis=1).clip(lower=0)
 
@@ -136,7 +150,7 @@ def evaluate(df):
     test = pd.concat([test, up], axis=1)
 
     # ---- evaluation: policy value (IPW) with HCP-cluster bootstrap ---------------
-    pol_model, _ = choose(up, test["email_consent"])
+    pol_model, _ = choose(apply_consent(up, live_consent(test["hcp_id"])))
     policies = {
         "model (argmax uplift, consent-aware)": pol_model,
         "always call": pd.Series("call", index=test.index),
@@ -200,7 +214,7 @@ def score_and_write(df, model_version=None, pol=None, cal=None, write_files=True
                     "QUALIFY ROW_NUMBER() OVER (PARTITION BY hcp_id ORDER BY week DESC) = 1 ORDER BY hcp_id")
     latest = latest.drop_duplicates("hcp_id").reset_index(drop=True)
     up = predict_uplift(models, enc, latest)
-    rec_ch, rec_up = choose(up, latest["email_consent"])
+    rec_ch, rec_up = choose(up)
 
     # ---- segmentation (KMeans, k=5) ----------------------------------------------------
     seg_cols = ["h_glucoren_share", "h_market_trx_mo", "trailing_nbrx_wk",
@@ -216,7 +230,6 @@ def score_and_write(df, model_version=None, pol=None, cal=None, write_files=True
         "uplift_call": up.uplift_call.round(5),
         "uplift_email": up.uplift_email.round(5),
         "uplift_digital": up.uplift_digital.round(5),
-        "email_consent": latest.email_consent.astype(int),
         "recommended_channel": rec_ch.values,
         "expected_uplift": rec_up.round(5).values,
         "model_version": model_version,

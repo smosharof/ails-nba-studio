@@ -1,0 +1,3 @@
+# The repository owner reviews every change. Branch protection on main requires a review from the code owner,
+# so a teammate's approval alone cannot merge a pull request.
+* @smosharof

@@ -18,7 +18,12 @@ window.addEventListener('unhandledrejection', function(e){ window.__errs.push('r
     '/api/datasets': function(){ return tables.map(function(t,i){ return {table_id:t,row_count:i*1000,last_modified:'2026-11-14 23:46:00'}; }); },
     '/api/table': function(u){ var n=decodeURIComponent((u.split('name=')[1]||'')); var restricted=['run_log','demo_changes'].indexOf(n)>=0;
         return {table:n,columns:restricted?['run_ts','agent','step']:cols,rows:[1,2,3,4,5].map(function(i){ return (restricted?['run_ts','agent','step']:cols).map(function(c){ return c+'_'+i; }); }),restricted:restricted,note:restricted?'Sensitive columns are hidden for this table.':null}; },
-    '/api/inject': function(){ return {summary:'Applied.'}; },
+    '/api/inject': function(u,o){ var b=JSON.parse(o.body); window.__injected=(window.__injected||[]); window.__injected.push(b); return {task:b.option==='consent'?'t1':'t2'}; },
+    '/api/task/t1': function(){ window.__t1polls=(window.__t1polls||0)+1; if(window.__t1polls===1) return {id:'t1',status:'running',step:'Recomputing Layer 2',summary:null}; return {id:'t1',status:'done',summary:{option:'consent',hcp_id:'H100001',email_consent_before:1,seconds:12.3,
+        summary:'Email consent withdrawn for H100001. Layer 1 (model) unchanged: 0 of 6,000 HCPs differ.',
+        layer1:{model_version:'v2-thru-2026-06-29',model_channel:'email',hcps_changed:0,total:6000},
+        layer2:{hcps_changed:5,total:6000,before:'email',after:'call',reason:'email blocked: no email consent -> substituted call',examples:[]}}}; },
+    '/api/task/t2': function(){ return {id:'t2',status:'done',summary:{option:'rewind',summary:'Layer 1 was retrained only through 2026-06-01.'}}; },
     '/api/week': function(u){ window.__weekCalls=(window.__weekCalls||[]); window.__weekCalls.push(u);
         if(window.__weekFail) return {__status:500,error:'warehouse unavailable'};
         var q={}; (u.split('?')[1]||'').split('&').forEach(function(p){ var kv=p.split('='); if(kv[0]) q[kv[0]]=decodeURIComponent((kv[1]||'').replace(/\+/g,' ')); });
@@ -37,8 +42,8 @@ window.addEventListener('unhandledrejection', function(e){ window.__errs.push('r
     '/api/run/r3': function(){ return {id:'r3',mode:'auto',status:'running',error:null,elapsed:5,steps:[{id:'refresh',title:'Refresh features',status:'running',reason:'',facts:{},narration:null,seconds:null}],waiting:null,before:null,after:null,verify:null,report:null}; },
     '/api/run/r4': function(){ return {id:'r4',mode:'stepper',status:'waiting',error:null,elapsed:9,steps:[{id:'freshness',title:'Freshness check',status:'done',reason:'Hold.',facts:{},narration:null,seconds:4}],waiting:{key:'gate1',prompt:'Gate 1 decided: HOLD. Nothing new. Continue to the Layer 2 check?',options:['continue','abort']},before:null,after:null,verify:null,report:null}; },
     '/api/run/r2': function(){ return {id:'r2',mode:'stepper',status:'waiting',error:null,elapsed:3,steps:[{id:'layer2_gate',title:'Layer 2 gate',status:'done',reason:'Nothing would change.',facts:{},narration:null,seconds:1}],
-        waiting:{key:'gate2',prompt:'Layer 2 will be SKIPPED. Nothing would change. Continue to skip it.',options:['continue','recheck','abort']},before:null,after:null,verify:null,report:null}; },
-    '/api/run/r2/control': function(){ window.__rechecks=(window.__rechecks||0)+1; return {ok:true}; },
+        waiting:{key:'gate2',prompt:'Layer 2 will be SKIPPED. Nothing would change. Continue to skip it.',options:['continue','abort']},before:null,after:null,verify:null,report:null}; },
+    '/api/run/r2/control': function(){ window.__controls=(window.__controls||0)+1; return {ok:true}; },
     '/api/run/r1': function(){ runPolls++; return {id:'r1',mode:'auto',status:'done',waiting:null,error:null,elapsed:12.3,
         steps:[{id:'refresh',title:'Refresh features',status:'done',reason:'Rebuilt.',facts:{},narration:'It refreshed.',seconds:4.1},
                {id:'layer2_gate',title:'Layer 2 gate',status:'done',reason:'Differs.',facts:{examples:[{hcp_id:'H1',before:'call',after:'digital',why:'cap'}],decision:'RUN'},narration:null,seconds:6.2}],
