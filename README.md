@@ -330,7 +330,8 @@ Rolling this out: deploy the Python consumers first (`./07_deploy.sh agent1` the
 
 ```bash
 NBA_OAUTH_CLIENT_ID=<client id> ./07_deploy.sh console-public  # the web app, behind Sign in with Google
-./07_deploy.sh agent1                                           # Cloud Run job + paused weekly schedule, runs as nba-pipeline
+./07_deploy.sh agent1                                           # redeploy the Cloud Run job (runs as nba-pipeline); no IAM rights needed
+./07_deploy.sh agent1-setup                                     # ONE TIME, project owner: the job's IAM bindings and the paused weekly schedule
 ./07_deploy.sh allowlist set <file> | show                      # who may sign in (project owner)
 ./07_deploy.sh operators set <file> | show | clear              # optional: who may change data (project owner)
 ```
@@ -517,7 +518,7 @@ The scenario controls (I consent withdrawal, II rewind model, Reset, and the lis
 
 ## Teammate access
 
-`13_grant_teammate_access.sh <email> [...]` gives a teammate the scoped roles to deploy and run the project, and `--revoke` removes them again. The project owner runs it. A teammate then needs to:
+`13_grant_teammate_access.sh <email> [...]` gives a teammate the scoped roles to deploy and run the project, and `--revoke` removes them again. The project owner runs it. It includes Artifact Registry Writer on the one `cloud-run-source-deploy` repository, which a source deploy needs (without it the deploy stops with `artifactregistry.repositories.get denied`). The scoped roles cannot change IAM, so a teammate redeploys the job with `./07_deploy.sh agent1`; the one-time IAM bindings and schedule come from the owner's `agent1-setup`. A teammate then needs to:
 
 1. Log in with `gcloud auth login` using their own account (`07_deploy.sh` and `common.py` use the active login; `NBA_ACCOUNT` overrides it).
 2. Export `NBA_OAUTH_CLIENT_ID` (ask the owner for it).

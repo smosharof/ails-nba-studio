@@ -13,6 +13,7 @@ set -euo pipefail
 P="fall26-ails-termproj-nba"
 REGION="us-central1"
 BUCKET="gs://run-sources-${P}-${REGION}"       # where `gcloud run deploy --source` uploads the code
+AR_REPO="cloud-run-source-deploy"              # the Artifact Registry repository a source deploy stores its image in
 VERB="add"
 if [ "${1:-}" = "--revoke" ]; then VERB="remove"; shift; fi
 [ "$#" -ge 1 ] || { echo "usage: $0 [--revoke] email [email ...]"; exit 1; }
@@ -57,5 +58,13 @@ for U in "$@"; do
     gcloud storage buckets remove-iam-policy-binding "$BUCKET" --member="$M" --role=roles/storage.objectAdmin --quiet >/dev/null 2>&1 || true
   fi
   echo "   bucket   ${BUCKET} (storage.objectAdmin)"
+  # Artifact Registry Writer on this ONE repository only (not project-wide). A source deploy checks the repository first;
+  # without it the deploy stops with "artifactregistry.repositories.get denied".
+  if [ "$VERB" = add ]; then
+    gcloud artifacts repositories add-iam-policy-binding "$AR_REPO" --location="$REGION" --project="$P" --member="$M" --role=roles/artifactregistry.writer --quiet >/dev/null
+  else
+    gcloud artifacts repositories remove-iam-policy-binding "$AR_REPO" --location="$REGION" --project="$P" --member="$M" --role=roles/artifactregistry.writer --quiet >/dev/null 2>&1 || true
+  fi
+  echo "   registry ${AR_REPO} (artifactregistry.writer, this repository only)"
 done
 echo "done."

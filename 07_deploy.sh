@@ -2,7 +2,8 @@
 # Deploy the public web app (NBA Studio: Trainer, Recommender and Admin in one Cloud Run service, gated by Sign in with Google)
 # and Agent 1 (Cloud Run Job + PAUSED weekly schedule). Builds from a temp staging dir so only the needed files are shipped.
 #   ./07_deploy.sh console-public     the web app (needs NBA_OAUTH_CLIENT_ID)
-#   ./07_deploy.sh agent1             the scheduled Trainer job (its schedule stays paused)
+#   ./07_deploy.sh agent1             redeploy the Trainer job. Needs no IAM rights, so any teammate can run it; the schedule is not touched
+#   ./07_deploy.sh agent1-setup       ONE TIME, project owner: the job's IAM bindings and the PAUSED weekly schedule
 #   ./07_deploy.sh allowlist ...      who may sign in (owner)         ./07_deploy.sh operators ...   who may change data (owner)
 set -euo pipefail
 
@@ -54,6 +55,8 @@ email_list_cmd() {  # email_list_cmd <secret> <set FILE | show | clear>
 }
 
 deploy_agent1() {
+  # Redeploy only. The IAM bindings and the weekly schedule are created once by agent1-setup (owner), because changing IAM
+  # needs rights the scoped teammate roles deliberately do not have, and a routine redeploy should not need them.
   local d="$STAGE_ROOT/agent1"; rm -rf "$d"; mkdir -p "$d/outputs"
   cp "$HERE"/{common.py,compliance.py,layer2.py,explain.py,workflow.py,03_baseline_uplift.py,02_build_features.sql,agent1.py} "$d/"
   [ -f "$HERE/outputs/public_reference.json" ] && cp "$HERE/outputs/public_reference.json" "$d/outputs/"
@@ -69,7 +72,10 @@ EOF
     --service-account "nba-pipeline@${PROJECT}.iam.gserviceaccount.com" \
     --memory 2Gi --cpu 2 --task-timeout 900 --max-retries 0 \
     --set-env-vars "NBA_PROJECT=${PROJECT}" "${G[@]}"
+}
 
+setup_agent1() {
+  # One time, project owner (it changes IAM). Run it before the first `agent1` deploy; running it again is harmless.
   # Weekly trigger (Mon 06:00 New York). Created PAUSED so nothing runs/bills until you resume it.
   gcloud iam service-accounts add-iam-policy-binding "nba-pipeline@${PROJECT}.iam.gserviceaccount.com" \
     --member="serviceAccount:nba-pipeline@${PROJECT}.iam.gserviceaccount.com" \
@@ -129,7 +135,8 @@ DOCKER
 case "${1:-}" in
   console-public) deploy_console_public ;;
   agent1) deploy_agent1 ;;
+  agent1-setup) setup_agent1 ;;
   allowlist) email_list_cmd "$ALLOW_SECRET" "${2:-}" "${3:-}" ;;
   operators) email_list_cmd "$OPS_SECRET" "${2:-}" "${3:-}" ;;
-  *) echo "usage: $0 console-public | agent1 | allowlist set <file>|show | operators set <file>|show|clear"; exit 1 ;;
+  *) echo "usage: $0 console-public | agent1 | agent1-setup | allowlist set <file>|show | operators set <file>|show|clear"; exit 1 ;;
 esac
