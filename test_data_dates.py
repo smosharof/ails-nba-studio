@@ -39,16 +39,16 @@ def main():
     a = dd.as_of()
     check("one read-only query", len(sqls) == 1 and sqls[0].lstrip().startswith("SELECT") and not re.search(r"INSERT|DELETE|UPDATE|CREATE", sqls[0]), sqls)
     check("three sources, in a fixed order", [s["source"] for s in a["sources"]] ==
-          ["Recent calls, emails and digital touches", "Email opens and site visits", "Ranking"], a)
+          ["Your recent contacts (calls, emails, digital)", "Email opens and website visits", "Priority order"], a)
     t, e, r = a["sources"]
-    check("touches: the 4 weeks the reason counts, ending at the latest touch week", t["period"] == "4 weeks to 2026-06-29" and t["refresh"] == "updates weekly", t)
-    check("engagement: the months the 2025 figures average over", e["period"] == "2025-01 to 2025-12" and e["refresh"] == "updates monthly", e)
-    check("ranking: the model's outcome cutoff and the retrain rule", r["period"] == "model trained on outcomes through 2026-06-29"
-          and r["refresh"] == "retrained when 2 new weeks of outcomes arrive", r)
+    check("touches: the 4 weeks the reason counts, ending at the latest touch week", t["period"] == "Last 4 weeks, up to Jun 29, 2026" and t["refresh"] == "Updated weekly", t)
+    check("engagement: the months the 2025 figures average over, the year said once", e["period"] == "Jan to Dec 2025" and e["refresh"] == "Updated monthly", e)
+    check("priority order: the model's outcome cutoff and the retrain rule, in a rep's words", r["period"] == "Based on results up to Jun 29, 2026"
+          and r["refresh"] == "Refreshed when 2 new weeks of results arrive", r)
     check("the line joins every source with its period and refresh", a["line"] ==
-          "Recent calls, emails and digital touches: 4 weeks to 2026-06-29, updates weekly · "
-          "Email opens and site visits: 2025-01 to 2025-12, updates monthly · "
-          "Ranking: model trained on outcomes through 2026-06-29, retrained when 2 new weeks of outcomes arrive", a["line"])
+          "Your recent contacts (calls, emails, digital): Last 4 weeks, up to Jun 29, 2026 (updated weekly) · "
+          "Email opens and website visits: Jan to Dec 2025 (updated monthly) · "
+          "Priority order: Based on results up to Jun 29, 2026 (refreshed when 2 new weeks of results arrive)", a["line"])
 
     # the query reads the same data the reasons were built from
     q = sqls[0]
@@ -64,7 +64,13 @@ def main():
 
     # edge cases: one month, missing values, an unusual model version
     stub([{**PROD, "eng_from": "2025-03", "eng_to": "2025-03"}])
-    check("a single month is not shown as a range", dd.as_of()["sources"][1]["period"] == "2025-03")
+    check("a single month is not shown as a range", dd.as_of()["sources"][1]["period"] == "Mar 2025", dd.as_of()["sources"][1])
+    stub([{**PROD, "eng_from": "2025-11", "eng_to": "2026-02"}])
+    check("a span across two years names both years", dd.as_of()["sources"][1]["period"] == "Nov 2025 to Feb 2026", dd.as_of()["sources"][1])
+    stub([{**PROD, "touches_to": "2026-13-45", "eng_from": "2025-00", "eng_to": "garbage"}])
+    a = dd.as_of()
+    check("a date that cannot be read is shown as stored, not crashed on or guessed", a["sources"][0]["period"] == "Last 4 weeks, up to 2026-13-45"
+          and a["sources"][1]["period"] == "2025-00 to garbage", a)
     stub([{"touches_to": None, "eng_from": None, "eng_to": None, "mv": None}])
     a = dd.as_of()
     check("missing dates say so instead of printing None", all(s["period"].endswith("date unknown") for s in a["sources"]) and "None" not in a["line"], a)
@@ -98,7 +104,7 @@ def main():
     dd.common.bq_query = fv_fake
     fv._READY = True
     out = fv.week()
-    check("the weekly list returns the dates with the rows", out["data_as_of"]["line"].startswith("Recent calls") and len(out["data_as_of"]["sources"]) == 3, out.get("data_as_of"))
+    check("the weekly list returns the dates with the rows", out["data_as_of"]["line"].startswith("Your recent contacts") and len(out["data_as_of"]["sources"]) == 3, out.get("data_as_of"))
     parsed = list(csv.reader(io.StringIO(fv.csv_text())))
     check("the CSV has a data-as-of column", parsed[0][-1] == "data as of (refresh = planned schedule)", parsed[0])
     check("every CSV row carries the line", parsed[1][-1] == dd.as_of()["line"], parsed[1])
@@ -126,7 +132,7 @@ def main():
     # the page shows it: list header, each opened reason, and under chat answers
     page = open("console_page.html").read()
     check("the list shows the dates above the table", 'id="wkAsOf"' in page and "d.data_as_of" in page)
-    check("each opened reason has a 'Data as of' line", "'Data as of'" in page)
+    check("the list says how current the data is", "'How current this data is'" in page)
     check("chat answers show the dates when given", "r.data_as_of" in page)
     check("the page says refresh rates are the planned schedule", "planned" in page and "refresh" in page)
     print(f"\n{PASSES} checks passed, {len(FAILS)} failed")
