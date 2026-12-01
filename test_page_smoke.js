@@ -162,9 +162,11 @@ function run(argv){
   check('only calls get a done box; email and digital show who carries them out', count('table.wk tr.rw input') == 1 && ev("Array.from(document.querySelectorAll('table.wk tr.rw td.ck')).map(function(c){return c.querySelector('input')?'box':c.textContent}).join('|')") == 'box|Agency|Marketing Cloud' && ev("document.querySelector('table.wk tr.rw input').checked") === true);
   check('the status is explained on hover', ev("document.querySelectorAll('table.wk td.ck .pill')[0].title").indexOf('Carried out by Agency') == 0 && ev("document.querySelectorAll('table.wk td.ck .pill')[0].title").indexOf('nothing for you to tick off') > 0);
   check('the segment cell is plain text, not styled like the old toggle', count('table.wk td.sgm') == 3 && count('table.wk .seg') == 0 && ev("getComputedStyle(document.querySelector('table.wk td.sgm')).borderRadius") == '0px' && ev("getComputedStyle(document.querySelector('table.wk td.sgm')).display") == 'table-cell');
+  check('the Data as of box shows one labelled row per source, above the table', count('#wkAsOf:not([hidden]) dl.asof-dl dt') == 3 && q('#wkAsOf h4') == 'Data as of' && q('#wkAsOf dt') == 'Recent calls, emails and digital touches' && q('#wkAsOf dd') == '4 weeks to 2026-06-29 · updates weekly' && ev("document.querySelector('#wkAsOf').compareDocumentPosition(document.querySelector('table.wk'))") == 4, q('#wkAsOf'));
   check('detail rows start closed', count('tr.wk-exr:not([hidden])') == 0);
   ev("document.querySelector('table.wk tr.rw td.id').click()", 0.2);
   check('clicking a row opens the full reason and approved message', count('tr.wk-exr:not([hidden])') == 1 && q('.wk-ex').indexOf('Why this HCP now') >= 0 && q('.wk-ex').indexOf('Reason for H100001') >= 0 && q('.wk-ex').indexOf('Approved message') >= 0 && q('.wk-ex').indexOf('Suggested message for H100001') >= 0 && q('.wk-ex').indexOf('Comparator-class study, not about GLUCOREN') >= 0);
+  check('an opened row lists the same three sources under Data as of', count('tr.wk-exr:not([hidden]) .wk-ex dl.asof-dl dt') == 3 && q('.wk-ex dl.asof-dl dd') == '4 weeks to 2026-06-29 · updates weekly', q('.wk-ex'));
   ev("document.querySelector('table.wk tr.rw td.id').click()", 0.2);
   check('clicking again closes it', count('tr.wk-exr:not([hidden])') == 0);
   ev("document.querySelectorAll('table.wk tr.rw input')[0].click()", 0.5);
@@ -183,6 +185,9 @@ function run(argv){
   check('the email export is labelled for Marketing Cloud', q('#wkCsv') == 'Export for Marketing Cloud' && ev("document.querySelector('#wkCsv').getAttribute('href')") == '/api/week.csv?channel=email');
   ev("Array.from(document.querySelectorAll('#wkChips .chip')).filter(function(c){return c.textContent==='Digital'})[0].click()", 0.5);
   check('the digital export is labelled for the agency', q('#wkCsv') == 'Export for agency' && ev("document.querySelector('#wkCsv').getAttribute('href')") == '/api/week.csv?channel=digital');
+  ev("window.__noAsof=true;loadWeek(false)", 0.4);
+  check('if the dates cannot be read, the Data as of box is hidden, not left empty', count('#wkAsOf[hidden]') == 1 && q('#wkAsOf') == '' && count('table.wk tbody tr.rw') > 0, q('#wkAsOf'));
+  ev("window.__noAsof=false;loadWeek(false)", 0.4);
   ev("Array.from(document.querySelectorAll('#wkChips .chip')).filter(function(c){return c.textContent==='Call'})[0].click()", 0.5);
   check('the call export is a plain download', q('#wkCsv') == 'Download CSV');
   ev("var s=document.querySelector('#wkRep');s.value='Rep 1 (Midwest)';s.dispatchEvent(new Event('change'))", 0.5);
