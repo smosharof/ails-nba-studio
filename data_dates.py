@@ -1,9 +1,13 @@
 """When the data behind each recommendation was collected, and how often each source refreshes.
 
-A reason mixes data of different ages: the last 4 weeks of calls, emails and digital touches; email opens and site
-visits averaged over 2025; and a ranking from a model trained on prescribing outcomes up to its cutoff. This module
-reads those dates from the tables (nothing is typed in) and pairs each with how often the source refreshes, so the
-rep's list, the CSV and the chat all show the same line from one place.
+Each kind of data runs on its own clock, so the fast ones are never held back by the slow one:
+  - outreach (calls, emails, digital touches): the latest week of contacts, whether or not its results are in
+  - digital engagement (email opens, site visits): the last 12 months up to the latest month that has them
+  - prescribing outcomes: the latest week whose prescription results have arrived (they trail the contacts)
+  - the priority order: the model's training cutoff, which moves only when enough results arrive (Gate 1)
+This module reads those dates from the tables (nothing is typed in) and pairs each with how often the source
+refreshes, so the rep's list, the CSV and the chat all show the same line from one place. It also owns the engagement
+window, so Layer 2's reasons and the dates shown here cannot drift apart.
 
 The refresh rates are the planned real-world schedule: our simulated data was loaded once. The page says so.
 
@@ -19,12 +23,20 @@ import sys
 import common
 
 RETRAIN_AFTER_WEEKS = 2      # must equal workflow.MIN_NEW_WEEKS (Gate 1); test_data_dates.py checks
-ENGAGEMENT_BEFORE = "2026"   # Layer 2 averages engagement over months before this; test_data_dates.py checks
+ENGAGEMENT_MONTHS = 12       # how far back the reasons look for email opens and site visits
+
+# Engagement follows its own latest month, not the prescription date or a fixed year. month is stored as 'YYYY-MM'.
+# Only the reasons use this window; the model's features keep their own guard (02_build_features.sql).
+_ENG_HAS = "(emails_sent IS NOT NULL OR web_visits IS NOT NULL)"
+_ENG_LATEST = f"(SELECT MAX(month) FROM nba.raw_hcp_monthly WHERE {_ENG_HAS})"
+ENGAGEMENT_WINDOW = (f"{_ENG_HAS} AND month <= {_ENG_LATEST} AND month > FORMAT_DATE('%Y-%m', "
+                     f"DATE_SUB(PARSE_DATE('%Y-%m', {_ENG_LATEST}), INTERVAL {ENGAGEMENT_MONTHS} MONTH))")
 
 _SQL = f"""SELECT
   (SELECT CAST(MAX(week) AS STRING) FROM nba.uplift_train) AS touches_to,
-  (SELECT MIN(CAST(month AS STRING)) FROM nba.raw_hcp_monthly WHERE CAST(month AS STRING) < '{ENGAGEMENT_BEFORE}') AS eng_from,
-  (SELECT MAX(CAST(month AS STRING)) FROM nba.raw_hcp_monthly WHERE CAST(month AS STRING) < '{ENGAGEMENT_BEFORE}') AS eng_to,
+  (SELECT CAST(MAX(week) AS STRING) FROM nba.raw_touch_log WHERE nbrx_2w IS NOT NULL) AS outcomes_to,
+  (SELECT MIN(month) FROM nba.raw_hcp_monthly WHERE {ENGAGEMENT_WINDOW}) AS eng_from,
+  (SELECT MAX(month) FROM nba.raw_hcp_monthly WHERE {ENGAGEMENT_WINDOW}) AS eng_to,
   (SELECT ANY_VALUE(model_version) FROM nba.recommendations_final) AS mv"""
 
 UNAVAILABLE = {"sources": [], "line": "Data dates are unavailable right now."}
@@ -73,7 +85,12 @@ def as_of():
         sources = [
             {"source": "Your recent contacts (calls, emails, digital)",
              "period": f"Last 4 weeks, up to {_day(r['touches_to'])}" if r["touches_to"] else "date unknown", "refresh": "Updated weekly"},
-            {"source": "Email opens and website visits", "period": _span(r["eng_from"], r["eng_to"]), "refresh": "Updated monthly"},
+            {"source": "Email opens and website visits",
+             "period": f"Last {ENGAGEMENT_MONTHS} months, {_span(r['eng_from'], r['eng_to'])}" if r["eng_from"] and r["eng_to"] else "date unknown",
+             "refresh": "Updated monthly"},
+            {"source": "Prescription results",
+             "period": f"Up to {_day(r['outcomes_to'])}" if r["outcomes_to"] else "date unknown",
+             "refresh": "Updated weekly, arrive after contacts"},
             {"source": "Priority order", "period": _model(r["mv"]),
              "refresh": f"Refreshed when {RETRAIN_AFTER_WEEKS} new weeks of results arrive"},
         ]

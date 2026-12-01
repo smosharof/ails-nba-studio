@@ -16,7 +16,7 @@ def check(name, cond, detail=""):
 
 
 BASE = {"segment": "Movers", "region": "Midwest", "specialty": "NP/PA", "practice_setting": "Health system / IDN", "calls_4w": 1,
-        "emails_4w": 1, "digital_4w": 0, "weeks_since_call": 3, "open_rate_2025": 0.43, "web_visits_mo_2025": 5.5,
+        "emails_4w": 1, "digital_4w": 0, "weeks_since_call": 3, "open_rate_12m": 0.43, "web_visits_mo_12m": 5.5,
         "top_affinity": "rep_call", "final_channel": "call", "priority_rank": 1, "substituted_from": None, "blocked_reason": None}
 
 
@@ -25,7 +25,7 @@ def main():
     check("short line", s == "Movers; 3 wk since last call; opens 43% of emails", s)
     check("long has who, touches, recency, engagement, preference, recommendation",
           all(x in l for x in ("Movers HCP in the Midwest (NP/PA, Health system / IDN).", "1 call, 1 email and 0 digital touches", "Last call was 3 weeks ago.",
-                               "opened 43% of the emails sent to them", "about 5.5 times a month", "strongest stated channel preference is rep calls",
+                               "In the last 12 months they opened 43% of the emails sent to them", "about 5.5 times a month", "strongest stated channel preference is rep calls",
                                "Recommended: call, ranked 1 of 1,800 contacts by estimated uplift.")), l)
     # a preference is only mentioned when it supports the recommended channel
     _, l2 = explain.explain({**BASE, "top_affinity": "webinar"}, 1800)
@@ -35,8 +35,8 @@ def main():
     # never called, missing data
     s4, l4 = explain.explain({**BASE, "weeks_since_call": 99}, 1800)
     check("99 weeks reads as no call on record", "no call on record" in s4 and "No call on record." in l4 and "99" not in l4, (s4, l4))
-    s5, l5 = explain.explain({**BASE, "open_rate_2025": float("nan"), "web_visits_mo_2025": None, "top_affinity": None}, 1800)
-    check("missing engagement is left out, not invented", "opens" not in s5 and "In 2025" not in l5 and "preference" not in l5, (s5, l5))
+    s5, l5 = explain.explain({**BASE, "open_rate_12m": float("nan"), "web_visits_mo_12m": None, "top_affinity": None}, 1800)
+    check("missing engagement is left out, not invented", "opens" not in s5 and "12 months" not in l5 and "preference" not in l5, (s5, l5))
     s6, l6 = explain.explain({**BASE, "weeks_since_call": 0, "calls_4w": 2, "emails_4w": 0, "digital_4w": 1}, 1800)
     check("singular and plural", "2 calls, 0 emails and 1 digital touch." in l6 and "Last call was this week." in l6, l6)
     s7, l7 = explain.explain({**BASE, "weeks_since_call": 1}, 1800)

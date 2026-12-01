@@ -1,7 +1,7 @@
 """Plain-language reasons for a recommendation, built only from facts we hold about the HCP.
 
-Nothing here is free-written: every sentence is a template filled with a field from the data (recent touches, 2025
-engagement, channel preference, segment), so each figure can be checked against the table it came from. We hold no email
+Nothing here is free-written: every sentence is a template filled with a field from the data (recent touches,
+engagement over the last 12 months, channel preference, segment), so each figure can be checked against the table it came from. We hold no email
 text, call notes or meeting dates, so none are ever mentioned.
 
   explain(row, cutoff)  ->  (short, long)
@@ -45,13 +45,13 @@ def _touches(row):
 
 
 def _engagement(row):
-    rate, visits = _num(row.get("open_rate_2025")), _num(row.get("web_visits_mo_2025"))
+    rate, visits = _num(row.get("open_rate_12m")), _num(row.get("web_visits_mo_12m"))
     parts = []
     if rate is not None:
         parts.append(f"opened {int(round(rate * 100))}% of the emails sent to them")
     if visits is not None:
         parts.append(f"visited the site about {visits:.1f} times a month")
-    return ("In 2025 they " + " and ".join(parts) + ".") if parts else ""
+    return ("In the last 12 months they " + " and ".join(parts) + ".") if parts else ""
 
 
 def _preference(channel, top_affinity):
@@ -74,7 +74,7 @@ def explain(row, cutoff):
     region = row.get("region")
     who = f"{seg} HCP" + (f" in the {region}" if region else "") + (f" ({where})" if where else "") + "."
 
-    rate = _num(row.get("open_rate_2025"))
+    rate = _num(row.get("open_rate_12m"))
     short = [str(seg)]
     w = _num(row.get("weeks_since_call"))
     short.append("no call on record" if (w is None or w >= NO_CALL_ON_RECORD) else f"{int(w)} wk since last call")

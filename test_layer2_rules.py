@@ -55,7 +55,7 @@ class ReadInputsTests(unittest.TestCase):
             }),
             "nba.raw_hcp_segments": pd.DataFrame({"hcp_id": ["H1001"], "email_consent": [0]}),
             "nba.raw_hcp_master": pd.DataFrame({"hcp_id": ["H1001"], "region": ["East"]}),
-            "nba.raw_hcp_monthly": pd.DataFrame({"hcp_id": ["H1001"], "open_rate_2025": [0.5]}),
+            "nba.raw_hcp_monthly": pd.DataFrame({"hcp_id": ["H1001"], "open_rate_12m": [0.5]}),
             "nba.raw_channel_affinity": pd.DataFrame({"hcp_id": ["H1001"], "top_affinity": ["email"]}),
         }
         queries: list[str] = []
