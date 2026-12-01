@@ -35,8 +35,7 @@ ARMS = ["none", "call", "email", "digital"]
 def budget_table(df, oof, seed):
     elig = oof.copy()
     elig.columns = base.CHANNELS
-    # TODO: email_consent is no longer in uplift_train; remove this mask before rerunning this script.
-    elig.loc[df["email_consent"].values == 0, "email"] = -np.inf
+    elig.loc[base.live_consent(df["hcp_id"]) == 0, "email"] = -np.inf     # the rule Layer 2 applies, read live
     best_ch, best_up = elig.idxmax(axis=1), elig.max(axis=1)
     order = (best_up.rank(ascending=False, method="first") / len(df)).values
     y, act = df.nbrx_2w.values, df.action.values

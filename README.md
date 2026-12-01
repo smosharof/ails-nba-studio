@@ -36,9 +36,8 @@ The system has four parts:
 | Scenario | Steps | What you will see |
 |---|---|---|
 | **1. Data is up to date** | Preview, then Run (Manual) and Continue at each gate | Gate 1 HOLD (no new weeks), Gate 2 SKIP (a dry run of Layer 2 matches what is published), verification PASS, nothing republished |
-| **2. Layer 2 reacts to source data** | Apply **I** (consent withdrawal), Preview, Run | Layer 2 immediately republishes with email blocked for that HCP. Gate 1 HOLD, Gate 2 **SKIP** (already current) |
-| **3. Inject at the gate** | Run (Manual) with no changes, pause at Gate 2 (SKIP), apply I in the Admin window | Layer 2 immediately republishes; the paused gate re-checks and stays SKIP because recommendations are already current |
-| **4. Stale model** | Apply **II** (about 1 minute, retrains), Run | Banner turns STALE, Gate 1 **RETRAIN**: the old model is tested on the unseen weeks, retrained, and Layer 2 reruns |
+| **2. Consent withdrawal: Layer 1 does not change, Layer 2 does** | Apply **I**; then Preview | A two-column result appears under the card. **Layer 1 (the model):** same model version, 0 of 6,000 HCPs differ, still prefers email for that HCP, no retraining and no feature rebuild. **Layer 2 (the rules):** republished within seconds, that HCP's email switched to the next-best allowed channel, and the number of HCPs whose channel or contact decision changed. Preview afterwards shows Gate 1 HOLD and Gate 2 SKIP, because nothing is pending |
+| **3. Stale model** | Apply **II** (about 1 minute, retrains), Run | Banner turns STALE, Gate 1 **RETRAIN**: the old model is tested on the unseen weeks, retrained, and Layer 2 reruns |
 
 Press **Reset to production** at the end: it restores changed values, retrains the production model if it was rewound, and republishes Layer 2. A full stepper run takes about 1 to 2 minutes, and a rewind about 1 minute more.
 
@@ -111,9 +110,9 @@ flowchart TD
 
 **How to read it**
 - **Gate 1 (freshness).** The model is fresh when its training cutoff equals the latest week of outcomes (the 2-week NBRx results in the touch log). With 2 or more new weeks it retrains; with 0 or 1 it holds and says why. Only rows with a known outcome count, so a new contact-history row is not mistaken for a new outcome week.
-- **Gate 2 (would Layer 2 change anything?).** Layer 2 is computed in memory and compared with the published table. If nothing differs it is skipped; if anything differs (new Layer 1 scores or a consent change) it runs. This dry run is what makes the outcome known in advance, and the Console's Preview button shows it before you run.
+- **Gate 2 (would Layer 2 change anything?).** Layer 2 is computed in memory and compared with the published table. If nothing differs it is skipped; if anything differs (new Layer 1 scores, or a change to source data that Layer 2 reads) it runs. A consent withdrawal does not wait for a run: it republishes Layer 2 itself (see Email consent below). This dry run is what makes the outcome known in advance, and the Console's Preview button shows it before you run.
 - **Verify.** Checks that no message failed compliance, that Layer 2 was built on the current Layer 1 model, that contacts are within the 30% budget, and that the approved claim matched DailyMed. Any failure ends the run as NEEDS ATTENTION. Compliance failures are already contained, because Layer 2 withholds a contact whose message fails the filter (fail closed).
-- **Manual mode** pauses at both gates (Continue or Abort); a change applied in the Admin window while paused re-checks Gate 2 automatically; **Auto mode** (the scheduled job) does not pause.
+- **Manual mode** pauses at both gates (Continue or Abort); **Auto mode** (the scheduled job) does not pause.
 
 **What Agent 1 does not do**
 - It does not fetch new data. The "new" outcome weeks are held-back rows of the course files (or demo rows); a real deployment would add a feed from the company's systems.
@@ -236,7 +235,8 @@ Files are numbered in run order. There is no `05_*`: the Layer 2 logic lives in 
 | `agent1.py` | Entry point for the scheduled Cloud Run job; calls `workflow.run_auto()`. |
 | `explain.py` | Builds the reason shown for each contact (`why_short`, `why_now`) from fields we hold: segment, region, specialty, last 4 weeks of touches, weeks since the last call, 2025 email opens and site visits, and the channel the HCP prefers (only when it matches the recommendation). Fixed templates, nothing free-written, and no mention of email text, call notes or dates because none are held. |
 | `fieldview.py` | The field rep's view: this week's list (paged), a CSV of it (cells that start like a formula are neutralised), and done marks (calls only). Reps are simulated (one per region) and so is the monthly target. Done marks are an append-only log in `nba.rep_activity`; the latest event per HCP and scoring week wins. |
-| `demo.py` | Reversible demo changes to the source data: **I** consent withdrawal (one HCP's email consent to 0), **II** rewind the model (retrain only through an earlier week). Every change is logged in `nba.demo_changes`; `reset()` restores production exactly. |
+| `consent.py` | Email consent as a business rule. `withdraw(hcp_id)` records a withdrawal, recomputes Layer 2, compares it with what is published, publishes (about 11 seconds, with independent BigQuery reads overlapped), and reports what changed in each layer (Layer 1: nothing) and how long each stage took. If recomputing or publishing fails the consent value is put back. A real consent feed would call the same function. |
+| `demo.py` | Reversible demo changes to the source data: **I** consent withdrawal (through `consent.withdraw`), **II** rewind the model (retrain only through an earlier week). Every change is logged in `nba.demo_changes`; `reset()` restores production exactly. |
 | `console.py` | **NBA Studio**, the web app (standard library server): Trainer and Recommender tabs behind Sign in with Google. Serves `console_page.html`, runs the workflow and demo controls, and hosts the chat (`/api/ask`, which uses `agent2.ask`). Listens on `127.0.0.1` only unless `NBA_BIND` is set (the Cloud Run container sets it). |
 | `console_page.html` | The single-page UI: sticky top bar with an inline logo, two tabs (Trainer and Recommender), one blue accent, pill buttons, chips and a live timeline, in the same design language as Cruisewise. Light and dark mode. |
 | `sqltool.py` | The chat's **text-to-SQL** tool (`ask_data`), built so a bad question cannot do harm: the model writes one read-only BigQuery query, and code never trusts it (see "Text-to-SQL" below). Enabled only where `NBA_SQL_SA` is set. |
@@ -246,6 +246,7 @@ Files are numbered in run order. There is no `05_*`: the Layer 2 logic lives in 
 | `answer_check.py` | The Recommender's answer quality gate, run before any answer is shown: a deterministic grounding check (every HCP ID must come from the tool results or the question; unverifiable figures are flagged) and a second, separate Gemini call that judges whether every claim is supported by the tool outputs. Unsupported answers are replaced by a safe message; if the judge itself fails the answer is shown and the review says so. `NBA_ANSWER_JUDGE=0` turns the judge off. |
 | `test_answer_check.py` | 46 offline checks of the grounding rules, the judge flow (stubbed model), its wiring into `agent2.ask`, and the one-time retry for temporary model-service errors. |
 | `test_explain.py` / `test_fieldview.py` / `test_layer2_diff.py` | Offline tests: the reason templates (12 checks, including that nothing is claimed that we do not hold), the field view with BigQuery stubbed (30: filters validated, paging capped, CSV formula guard, done marks append and never delete), and the Layer 2 comparison, including a published table that lacks a new column (6). |
+| `test_consent.py` / `test_consent_decoupling.py` / `test_layer2_rules.py` / `test_layer2_inputs.py` | Offline tests for email consent as a rule: a withdrawal publishes Layer 2 without touching training or features and rolls back on failure; Layer 1 never sees consent and evaluation applies the live rule; Layer 2 enforces consent, caps and the no-back-to-back-email rule; its inputs are read concurrently and return exactly the same result. |
 | `test_golden.py` | The golden set: 26 questions whose correct answers are computed from the live data each run, asked through the real agent (live; costs a few cents). Reports PASS, FAIL or BLOCKED per question and writes `outputs/golden_results.json`. |
 | `agent2.py`    | Agent 2. Tools: `top_hcps`, `explain_hcp`, `talking_point`, `channel_mix`, `segment_summary`, `model_info`. Reads only the view `nba.v_recommendations`, validates every input, and refuses to write its own product claims. Run `python3 -I agent2.py "question"` for a one-off answer or `--serve` for the web page (`GET /`, `POST /ask`, port from `PORT`). |
 | `07_deploy.sh` | Deploys to Cloud Run: `./07_deploy.sh console-public\|agent1`, plus `allowlist` and `operators` commands for the owner. The web app is one public service behind Google sign-in. Agent 1 becomes a job with a weekly Cloud Scheduler trigger that is created **paused**. Builds from a temporary folder so only the needed files ship.                                                                                                                              |
@@ -319,9 +320,9 @@ python3 -I 11_roster_check.py                                      # compare ros
 
 Always run with `python3 -I` (isolated mode). Scripts read BigQuery and call Gemini using your gcloud credentials.
 
-Email consent is a Layer 2 business rule: it is read live from `raw_hcp_segments`, never used as a Layer 1 training feature. The consent demo immediately computes and publishes Layer 2 without refreshing features or retraining. Offline regression coverage: `python3 -I test_layer2_rules.py` and `python3 -I test_consent_decoupling.py`.
+Email consent is a Layer 2 business rule: it is read live from `raw_hcp_segments` and is never a Layer 1 input, so a withdrawal stops email at once with no retraining (`consent.withdraw`). The evaluation code (the policy value in `03`, the budget curve in `04`, `06_evaluation.py` and the drift check) applies the same live rule instead of reading consent from the training table, so it judges the policy Layer 2 actually executes. Offline coverage: `python3 -I test_consent.py`, `test_consent_decoupling.py` and `test_layer2_rules.py`.
 
-When deploying this change, deploy the updated Python consumers before rebuilding features with the updated SQL. The SQL removes consent from `features` and `uplift_train`. The historical evaluation scripts `04_budgeted_eval.py` and `06_evaluation.py` still need their consent masks removed before being rerun against that schema (see their TODO comments).
+Rolling this out: deploy the Python consumers first (`./07_deploy.sh agent1` then `console-public`), retrain once with the consent-free feature list, republish Layer 2, then rebuild the feature tables with the updated SQL, which drops consent from `features` and `uplift_train`. After the retrain, rerun `06_evaluation.py` and `04_budgeted_eval.py` so the published validation numbers describe the new model; they read consent live, so they work on the new schema.
 
 ---
 
@@ -459,7 +460,7 @@ The model is also told the question is untrusted text and to answer `CANNOT_ANSW
 | POST | `/api/reset` | Restore production (runs in the background; poll `/api/task/<id>`) |
 | POST | `/api/run` | Start a run: `{"mode":"stepper"\|"auto","narrate":true}` |
 | GET | `/api/run/<id>` | Live view of a run: steps, reasons, explanations, pause state, verification, report |
-| POST | `/api/run/<id>/control` | At a gate: `{"action":"continue"\|"recheck"\|"abort"}` |
+| POST | `/api/run/<id>/control` | At a gate: `{"action":"continue"\|"abort"}` |
 | GET | `/api/datasets` | Row counts and last-modified time for every table |
 | GET | `/api/week?rep=&channel=&offset=&limit=` | One page (up to 100) of this week's contacts with the reason, approved message and done flag, plus the total and monthly progress. Open to every signed-in user; 120 per 10 minutes |
 | GET | `/api/week.csv?rep=&channel=` | The same list, every row, as a CSV download named after the channel (`contacts_email_this_week.csv`). For email and digital it is the handoff file for Marketing Cloud and the agency. Audited; 10 per 10 minutes |
@@ -505,7 +506,7 @@ Only one run or background task is allowed at a time (others get HTTP 409). When
 
 ## Admin tab (operators only)
 
-The scenario controls (I consent withdrawal, II rewind model, Reset, and the list of changes in progress) live on an **Admin** page, reached by a gear icon at the right of the top bar. Only operators see it, and the server refuses everyone else's change requests. It opens in its own browser window so a demo can use two windows side by side: apply a change in Admin and the Trainer window updates, and a Manual run paused at Gate 2 re-checks itself. The scenarios are numbered I and II; the API uses the option keys `consent` and `rewind`.
+The scenario controls (I consent withdrawal, II rewind model, Reset, and the list of changes in progress) live on an **Admin** page, reached by a gear icon at the right of the top bar. Only operators see it, and the server refuses everyone else's change requests. It opens in its own browser window so a demo can use two windows side by side: apply a change in Admin and the Trainer window's status updates. The scenarios are numbered I and II; the API uses the option keys `consent` and `rewind`.
 
 ## Console behaviors worth knowing
 

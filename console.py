@@ -45,13 +45,15 @@ def _busy(allow_when_waiting=False):
     return None
 
 
-def _task(kind, fn):
+def _task(kind, fn, steps=False):
+    """Run fn in the background. With steps=True, fn is called with a function that reports the stage it is in,
+    which the page shows while it waits."""
     tid = uuid.uuid4().hex[:8]
-    TASKS[tid] = {"id": tid, "kind": kind, "status": "running", "summary": None, "error": None, "t0": time.time()}
+    TASKS[tid] = {"id": tid, "kind": kind, "status": "running", "step": None, "summary": None, "error": None, "t0": time.time()}
 
     def go():
         try:
-            TASKS[tid]["summary"] = fn()
+            TASKS[tid]["summary"] = fn(lambda message: TASKS[tid].update(step=message)) if steps else fn()
             TASKS[tid]["status"] = "done"
         except Exception as e:  # noqa: BLE001
             TASKS[tid].update(status="failed", error=str(e)[:400])
@@ -81,10 +83,11 @@ def api_state(user=None):
 def api_inject(body):
     opt = body.get("option")
     if opt == "consent":
-        why = _busy(allow_when_waiting=True)
+        why = _busy()
         if why:
             return 409, {"error": why}
-        return 200, demo.inject_consent_withdrawal(body.get("hcp_id"))
+        hcp = body.get("hcp_id")
+        return 202, {"task": _task("withdraw consent", lambda say: demo.inject_consent_withdrawal(hcp, say), steps=True)}
     if opt == "rewind":
         why = _busy()
         if why:

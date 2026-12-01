@@ -12,10 +12,7 @@ production state exactly: consent restored, the production model re-trained if i
 Layer 2 republished.
 None of this touches the original course files.
 """
-from __future__ import annotations
-
 import json
-import re
 import sys
 import threading
 import uuid
@@ -23,11 +20,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import common  # noqa: E402
+import consent  # noqa: E402
 import layer2  # noqa: E402
 import workflow  # noqa: E402
-
-HCP_RE = re.compile(r"H\d{4,8}$")
-
 
 _TABLES_READY = False
 _TABLES_LOCK = threading.Lock()
@@ -48,14 +43,6 @@ def ensure_tables():
         common.bq_query("CREATE TABLE IF NOT EXISTS nba.demo_changes (change_id STRING, option STRING, hcp_id STRING, "
                         "detail STRING, applied_at TIMESTAMP, reverted BOOL)")
         _TABLES_READY = True
-
-
-def _check_hcp(hcp_id):
-    if not HCP_RE.match(str(hcp_id or "")):
-        raise ValueError("hcp_id must look like H100123")
-    if not common.bq_query(f"SELECT 1 AS x FROM nba.raw_hcp_master WHERE hcp_id = '{hcp_id}'"):
-        raise ValueError(f"{hcp_id} is not in the HCP master table")
-    return hcp_id
 
 
 def _log_change(option, hcp_id, detail):
@@ -86,8 +73,8 @@ def options():
     return {
         "consent": {"title": "I. Consent withdrawal", "layer": "Layer 2",
             "what": "Set one HCP's email consent to 0 (they opted out of email).",
-            "expect": "Layer 2 runs immediately on injection. That HCP's email is blocked and switched to the next-best "
-                      "allowed channel. Gate 1: HOLD. Gate 2 gate: SKIP (already current).",
+            "expect": "Layer 1 (the model) does not change. Layer 2 (the rules) republishes at once with no retraining: "
+                      "that HCP's email is blocked and the channel switches to the next-best allowed one.",
             "candidates": cands("email")},
         "rewind": {"title": "II. Rewind the model", "layer": "Layer 1 + Layer 2",
             "what": "Retrain Layer 1 only through an earlier week, as if the latest outcomes had not arrived yet.",
@@ -99,21 +86,12 @@ def options():
 
 
 # ---------------------------------------------------------------------------------------- injections
-def inject_consent_withdrawal(hcp_id: str) -> dict[str, object]:
+def inject_consent_withdrawal(hcp_id, progress=None):
+    """Withdraw one HCP's email consent through the real rule (consent.withdraw) and log it so Reset can undo it."""
     ensure_tables()
-    _check_hcp(hcp_id)
-    before = common.bq_query(f"SELECT email_consent FROM nba.raw_hcp_segments WHERE hcp_id = '{hcp_id}'")
-    if not before:
-        raise ValueError(f"{hcp_id} has no segment row")
-    if int(before[0]["email_consent"]) == 0:
-        raise ValueError(f"{hcp_id} already has no email consent")
-    common.bq_query(f"UPDATE nba.raw_hcp_segments SET email_consent = 0 WHERE hcp_id = '{hcp_id}'")
-    cid = _log_change("consent", hcp_id, {"email_consent_before": int(before[0]["email_consent"])})
-    out, meta = layer2.compute()
-    layer2.publish(out)
-    return {"option": "consent", "change_id": cid, "hcp_id": hcp_id,
-            "layer2": layer2.summarize(out, meta),
-            "summary": f"Set email consent to 0 for {hcp_id} (was {int(before[0]['email_consent'])})."}
+    res = consent.withdraw(hcp_id, progress)
+    cid = _log_change("consent", hcp_id, {"email_consent_before": res["email_consent_before"]})
+    return {"option": "consent", "change_id": cid, **res}
 
 
 def rewind_model(weeks_back):
@@ -143,10 +121,9 @@ def reset():
     steps = []
     for ch in common.bq_query("SELECT hcp_id, detail FROM nba.demo_changes WHERE NOT reverted AND option = 'consent'"):
         before = int(json.loads(ch["detail"])["email_consent_before"])
-        common.bq_query(f"UPDATE nba.raw_hcp_segments SET email_consent = {before} WHERE hcp_id = '{ch['hcp_id']}'")
+        consent.set_consent(ch["hcp_id"], before)
         steps.append(f"restored email consent for {ch['hcp_id']}")
     common.bq_query("UPDATE nba.demo_changes SET reverted = TRUE WHERE NOT reverted")
-    workflow.refresh_features()
     ver = workflow.get_state()["layer1_model_version"]
     if ver != workflow.BASELINE_VERSION:
         workflow.retrain(workflow.ORIGINAL_MAX_WEEK, workflow.BASELINE_VERSION)
