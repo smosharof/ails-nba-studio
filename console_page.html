@@ -28,6 +28,16 @@ h1,h2,h3{font-weight:500;line-height:1.25}a{color:var(--accent);text-decoration:
 table.wk{width:100%;border-collapse:collapse;font-size:.875rem}table.wk th{text-align:left;font-weight:500;color:var(--mute);font-size:.75rem;padding:8px 10px;border-bottom:1px solid var(--border)}table.wk td{padding:10px;border-bottom:1px solid var(--border);vertical-align:middle}
 tr.rw{cursor:pointer}tr.rw:hover{background:var(--surface)}table.wk td.num,table.wk td.id{font-variant-numeric:tabular-nums}table.wk td.id{font-family:var(--mono)}table.wk td.why{color:var(--mute);max-width:300px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}table.wk td.chev{color:var(--mute);width:24px}tr.rw.open td.chev{transform:rotate(180deg)}table.wk td.ck{width:1%;white-space:nowrap}
 .wk-ex{background:var(--surface);border-radius:var(--r);padding:14px 16px;margin:2px 0 6px}.wk-ex h4{font-size:.75rem;font-weight:600;color:var(--mute);letter-spacing:.04em;text-transform:uppercase;margin:0 0 4px}.wk-ex p{font-size:.875rem;margin:0 0 10px;max-width:760px}.wk-ex p.msg,.wk-ex p.study{color:var(--mute);margin:0 0 10px}.wk-ex p.study{font-size:.8125rem;margin:0}
+.ra-src{font-weight:400;text-transform:none;letter-spacing:0;color:var(--mute);margin-left:6px}
+.ra-weeks{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:6px;margin:4px 0 14px}
+.ra-cell{border:1px solid var(--border);border-radius:var(--r);padding:6px 6px 7px;text-align:center;background:var(--bg);min-width:0}
+.ra-d{font-size:.6875rem;color:var(--mute)}.ra-a{font-size:.8125rem;font-weight:600;margin:2px 0}
+.ra-cell.none{background:transparent;border-style:dashed}.ra-cell.none .ra-a{font-weight:400;color:var(--mute);font-size:.75rem}
+.ra-ok,.ra-miss{display:block;font-size:.6875rem}.ra-ok{color:var(--ok)}.ra-miss{color:var(--mute)}
+.ra-cell.act.ok{background:var(--okbg);border-color:transparent}.ra-cell.act.no{background:var(--seg-off);border-color:transparent}
+table.ra-months{border-collapse:collapse;font-size:.8125rem;margin:2px 0 8px}table.ra-months th{font-weight:500;color:var(--mute);font-size:.6875rem;text-align:left;padding:3px 14px 3px 0}table.ra-months td{padding:3px 14px 3px 0;font-variant-numeric:tabular-nums}
+.wk-ex p.ra-note{font-size:.75rem;color:var(--mute);margin:0 0 10px}
+@media (max-width:760px){.ra-weeks{grid-template-columns:repeat(4,minmax(0,1fr))}}
 .wk-note{font-size:.8125rem;color:var(--mute);margin:16px 0}.asof{font-size:.8125rem;color:var(--mute)}.asof-box{background:var(--surface);border-radius:var(--r);padding:12px 16px;margin:12px 0 16px}.asof-box h4{font-size:.75rem;font-weight:600;color:var(--mute);letter-spacing:.04em;text-transform:uppercase;margin:0 0 6px}dl.asof-dl{display:grid;grid-template-columns:max-content max-content 1fr;gap:4px 24px;margin:0;font-size:.8125rem}dl.asof-dl dt{font-weight:500}dl.asof-dl dd.rf{color:var(--mute)}dl.asof-dl dd{margin:0}@media (max-width:760px){dl.asof-dl{grid-template-columns:1fr;gap:0}dl.asof-dl dd.rf{margin:0 0 8px}}.wk-more{margin:12px 0}
 @media (max-width:760px){#askview{height:auto}table.wk thead{display:none}table.wk,table.wk tbody,table.wk tr.rw,table.wk td{display:block}tr.rw{border:1px solid var(--border);border-radius:var(--r);padding:10px 12px;margin:0 0 10px;position:relative}tr.rw td{border:0;padding:2px 0}table.wk td.ck{position:absolute;right:10px;top:10px;width:auto}table.wk td.chev,table.wk td.rep{display:none}table.wk td.why{white-space:normal;max-width:none;margin-top:4px}tr.wk-exr td:first-child{display:none}tr.wk-exr,tr.wk-exr td{display:block}.wk-bar{flex:1}}
 .tab-btn:hover{color:var(--accent)}.tab-btn.active{color:var(--accent);border-bottom-color:var(--accent)}
@@ -232,6 +242,22 @@ function wkEnter(){if(CURTAB==='recommender'&&WK.view==='list'&&(!WK.loaded||Dat
 function wkProgress(){const p=WK.prog,e=$('#wkProg');e.textContent='';if(!p.target)return;
  const b=el('b','',p.done+' of '+p.target);const bar=el('span','wk-bar');const i=el('i');i.style.width=Math.min(100,Math.round(100*p.done/p.target))+'%';bar.append(i);
  e.append(b,el('span','',' calls done this month'),bar)}
+const RA_MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+function raDay(x){const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(x||'');return m&&+m[2]>=1&&+m[2]<=12?RA_MON[+m[2]-1]+' '+(+m[3]):(x||'')}
+function raMonth(x){const m=/^(\d{4})-(\d{2})$/.exec(x||'');return m&&+m[2]>=1&&+m[2]<=12?RA_MON[+m[2]-1]+' '+m[1]:(x||'')}
+function raActivity(a){const f=document.createDocumentFragment();
+ const sec=(t,src)=>{const h=el('h4','',t);h.append(el('span','ra-src',src));return h};
+ if(!a){f.append(el('h4','','Recent activity'),el('p','mute','Recent activity is unavailable right now.'));return f}
+ f.append(sec('Recent activity','weekly log, last 8 weeks, oldest to newest'));
+ if(!a.weeks.length)f.append(el('p','mute','No weekly activity on record.'));
+ else{const g=el('div','ra-weeks');a.weeks.forEach(w=>{const none=w.action==='none';const c=el('div','ra-cell'+(none?' none':' act '+(w.responded?'ok':'no')));
+   c.append(el('div','ra-d',raDay(w.week)),el('div','ra-a',none?'no contact':w.action.charAt(0).toUpperCase()+w.action.slice(1)));
+   if(!none)c.append(el('span',w.responded?'ra-ok':'ra-miss',w.responded?'responded':'no response'));g.append(c)});f.append(g)}
+ f.append(sec('Recent months','monthly panel'));
+ if(!a.months.length)f.append(el('p','mute','No monthly activity on record.'));
+ else{const t=el('table','ra-months');const hr=el('tr');['Month','Rep calls','Samples left','Emails sent / opened','Site visits'].forEach(h=>hr.append(el('th','',h)));const hd=el('thead');hd.append(hr);t.append(hd);const tb=el('tbody');
+  a.months.forEach(m=>{const tr=el('tr');[raMonth(m.month),m.rep_calls,m.samples,m.emails_sent+' / '+m.emails_opened,m.site_visits].forEach(v=>tr.append(el('td','',v)));tb.append(tr)});t.append(tb);f.append(t)}
+ f.append(el('p','ra-note','The weekly log and the monthly panel are separate feeds and do not always agree.'));return f}
 function asofList(a){if(!a.sources||!a.sources.length)return el('p','asof',a.line);const dl=el('dl','asof-dl');a.sources.forEach(x=>dl.append(el('dt','',x.source),el('dd','',x.period),el('dd','rf',x.refresh)));return dl}
 function wkRender(){
  const sel=$('#wkRep');if(sel.options.length<=1&&WK.reps){WK.reps.forEach(r=>{const o=el('option','',r);o.value=r;sel.append(o)})}sel.value=WK.rep;
@@ -248,7 +274,7 @@ function wkRender(){
    const pill=el('td');pill.append(el('span','pill '+(r.channel==='call'?'ok':'mu'),r.channel[0].toUpperCase()+r.channel.slice(1)));
    tr.append(ck,el('td','num',r.rank),el('td','id',r.hcp_id),pill,el('td','sgm',r.segment),el('td','rep',r.rep),el('td','why',r.short),el('td','chev','▾'));
    const ex=el('tr','wk-exr');ex.hidden=!WK.open.has(r.hcp_id);const exc=el('td');exc.colSpan=7;const box=el('div','wk-ex');
-   box.append(el('h4','','Why this HCP now'),el('p','',r.why||'No reason on file.'),el('h4','','Approved message'),el('p','msg',r.message||'None.'));
+   box.append(el('h4','','Why this HCP now'),el('p','',r.why||'No reason on file.'));box.append(raActivity(r.activity));box.append(el('h4','','Approved message'),el('p','msg',r.message||'None.'));
    if(r.study)box.append(el('p','study','Comparator-class study, not about GLUCOREN (PubMed '+r.pmid+'): '+r.study));
    exc.append(box);ex.append(el('td'),exc);
    tr.onclick=()=>{const o=ex.hidden;ex.hidden=!o;tr.classList.toggle('open',o);if(o)WK.open.add(r.hcp_id);else WK.open.delete(r.hcp_id)};

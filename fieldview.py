@@ -12,10 +12,13 @@ signed-in person's address, so it is hidden from the console's data browser.
 import csv
 import io
 import re
+import sys
 import threading
+from concurrent.futures import ThreadPoolExecutor
 
 import common
 import data_dates
+import recent_activity
 
 REC = "nba.recommendations_final"
 ACT = "nba.rep_activity"
@@ -75,11 +78,22 @@ WHERE {where} ORDER BY r.priority_rank {limit}
 """
 
 
-def _shape(r):
+def _shape(r, act=None):
+    """One contact as the page and the CSV use it. `act` is recent_activity.fetch's result, or None if it could not be read."""
     return {"hcp_id": r["hcp_id"], "rank": int(r["priority_rank"]), "channel": r["final_channel"], "segment": r["segment"],
             "by": CARRIED_OUT_BY.get(r["final_channel"], ""), "region": r["region"], "rep": _rep_of(r["region"]), "short": r["why_short"] or "", "why": r["why_now"] or "",
             "message": r["message_guidance"] or "", "pmid": r["evidence_pmid"] or "", "study": r["evidence_title"] or "",
-            "done": bool(r["done"] in (True, "true", "True"))}
+            "done": bool(r["done"] in (True, "true", "True")),
+            "activity": None if act is None else act.get(r["hcp_id"], {"weeks": [], "months": []})}
+
+
+def _activity(hcp_ids):
+    """Recent activity for these HCPs, or None if it cannot be read: the list and the CSV still work without it."""
+    try:
+        return recent_activity.fetch(hcp_ids)
+    except Exception as e:  # noqa: BLE001
+        print(f"recent activity unavailable: {e!r}", file=sys.stderr)
+        return None
 
 
 def progress(rep=None):
@@ -102,12 +116,18 @@ def week(rep=None, channel=None, offset=0, limit=PAGE_DEFAULT):
     ensure_table()
     offset, limit = max(0, int(offset or 0)), max(1, min(int(limit or PAGE_DEFAULT), PAGE_MAX))
     where = _where(rep, channel)
-    rows = common.bq_query(_ROWS_SQL.format(act=ACT, rec=REC, where=where, limit=f"LIMIT {limit} OFFSET {offset}"))
-    total = int(common.bq_query(f"SELECT COUNT(*) AS n FROM {REC} r JOIN nba.raw_hcp_master m USING (hcp_id) WHERE {where}")[0]["n"])
-    meta = common.bq_query(f"SELECT ANY_VALUE(model_version) AS mv, CAST(MAX(scoring_week) AS STRING) AS wk FROM {REC}")[0]
-    return {"rows": [_shape(r) for r in rows], "total": total, "offset": offset, "limit": limit,
-            "progress": progress(rep), "reps": list(REPS), "scoring_week": meta["wk"], "model_version": meta["mv"],
-            "data_as_of": data_dates.as_of()}
+    with ThreadPoolExecutor(max_workers=5) as pool:       # the reads do not depend on each other and each costs about a second
+        rows_f = pool.submit(common.bq_query, _ROWS_SQL.format(act=ACT, rec=REC, where=where, limit=f"LIMIT {limit} OFFSET {offset}"))
+        total_f = pool.submit(common.bq_query, f"SELECT COUNT(*) AS n FROM {REC} r JOIN nba.raw_hcp_master m USING (hcp_id) WHERE {where}")
+        meta_f = pool.submit(common.bq_query, f"SELECT ANY_VALUE(model_version) AS mv, CAST(MAX(scoring_week) AS STRING) AS wk FROM {REC}")
+        progress_f = pool.submit(progress, rep)
+        dates_f = pool.submit(data_dates.as_of)
+        rows = rows_f.result()
+        act = _activity([r["hcp_id"] for r in rows])      # needs the rows; the other reads are still running meanwhile
+        total, meta = int(total_f.result()[0]["n"]), meta_f.result()[0]
+        return {"rows": [_shape(r, act) for r in rows], "total": total, "offset": offset, "limit": limit,
+                "progress": progress_f.result(), "reps": list(REPS), "scoring_week": meta["wk"], "model_version": meta["mv"],
+                "data_as_of": dates_f.result()}
 
 
 def _cell(v):
@@ -128,11 +148,17 @@ def csv_text(rep=None, channel=None):
     buf = io.StringIO()
     w = csv.writer(buf)
     w.writerow(["rank", "hcp_id", "channel", "carried out by", "segment", "region", "rep (simulated)", "why", "approved_message", "done (calls only)",
-                "data as of (refresh = planned schedule)"])
+                "recent_activity (last 8 wks)", "rep_calls (last 3 mo)", "samples (last 3 mo)", "emails_sent (last 3 mo)",
+                "emails_opened (last 3 mo)", "site_visits (last 3 mo)", "data as of (refresh = planned schedule)"])
     as_of = data_dates.as_of()["line"]       # the file travels without the page, so each row carries its dates
-    for r in map(_shape, rows):
+    act = _activity([r["hcp_id"] for r in rows])
+    for r in (_shape(x, act) for x in rows):
+        a = r["activity"]                    # None when it could not be read: those cells are left blank, not guessed
+        tot = recent_activity.month_totals(a["months"] if a else [])
         w.writerow([_cell(x) for x in (r["rank"], r["hcp_id"], r["channel"], r["by"], r["segment"], r["region"], r["rep"], r["why"],
-                                       r["message"], "yes" if r["done"] else "", as_of)])
+                                       r["message"], "yes" if r["done"] else "",
+                                       recent_activity.weeks_text(a["weeks"]) if a else "",
+                                       tot["rep_calls"], tot["samples"], tot["emails_sent"], tot["emails_opened"], tot["site_visits"], as_of)])
     return buf.getvalue()
 
 

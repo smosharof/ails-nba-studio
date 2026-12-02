@@ -97,3 +97,15 @@ The three kinds of data arrive at different speeds: contacts the day they happen
 - **Engagement follows its own latest month.** The reasons used email opens and site visits from 2025 only (a fixed `< '2026'`), though the table runs to Jun 2026. They now use the last 12 months up to the latest month that has engagement data (`data_dates.ENGAGEMENT_WINDOW`, shared by Layer 2 and the dates box). Twelve months keeps the figure comparable to the old one. A dry run against the published table changed only the reason text of the 1,800 listed HCPs (for example, 43% of emails opened in 2025 is now 36% over Jul 2025 to Jun 2026); no channel, rank or contact decision moved. The model's own features keep their separate guard (`month <= '2025-12'` in `02_build_features.sql`) and are unchanged.
 - **The dates box shows each clock.** A "Prescription results" row sits beside contacts, engagement and the priority order, so a lag between them is visible.
 - **Not done, for the mentor:** open versus closed claims (closed claims arrive months late and would replace open ones), a training window that rolls instead of growing, and how long a result can lag before it counts as missing.
+
+## Recent activity for field reps (added Dec 2, 2026)
+
+The Professor asked for concrete context, such as recent visits and notes, so a rep has a reason to come back. The honest limit first: the data has no notes, call text, email subjects or visit dates, so none are shown or invented. What it does have, and what is now shown in the opened row and the CSV:
+
+- **Recent activity (weekly log, last 8 weeks).** What was done each week (call, email, digital or no contact) and whether the HCP responded, oldest to newest. The CSV carries the same as one text column listing only the weeks with a contact.
+- **Recent months (monthly panel, last 3 months).** Rep calls, samples left, emails sent and opened, site visits. The CSV adds the three months up in five columns, blank (not zero) when an HCP has no monthly data.
+- **Two feeds, labelled.** The weekly log and the monthly panel are separate simulated feeds and disagree at times (for one HCP the panel showed 4 rep calls in a month where the log showed 1), so each section names its source and the page says they may not agree.
+- **Fetched live, not stored.** Two small queries run together for the whole page of rows, so nothing is added to the Layer 2 table, the model or the published recommendations, and the list loads in about 1 s. If the activity cannot be read the list and the CSV still load and the section says it is unavailable (the CSV cells stay blank).
+- **The list is faster than before.** The page's independent reads (rows, total, model, progress, dates) now run together too, so adding a query made the page quicker (about 1 s against 2.4 to 3.9 s).
+- **Notes would be a separate feature:** a text box for reps and a new table, with access and privacy decisions, and it would be demo data, not CRM data. Not built.
+

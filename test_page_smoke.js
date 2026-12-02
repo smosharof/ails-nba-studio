@@ -173,10 +173,25 @@ function run(argv){
   check('the how-current box shows one row per source with period and update rate in their own columns, above the table', count('#wkAsOf:not([hidden]) dl.asof-dl dt') == 4 && count('#wkAsOf dd.rf') == 4 && q('#wkAsOf h4') == 'How current this data is' && q('#wkAsOf dt') == 'Your recent contacts (calls, emails, digital)' && q('#wkAsOf dd') == 'Last 4 weeks, up to Jun 29, 2026' && q('#wkAsOf dd.rf') == 'Updated weekly' && ev("document.querySelector('#wkAsOf').compareDocumentPosition(document.querySelector('table.wk'))") == 4, q('#wkAsOf'));
   check('detail rows start closed', count('tr.wk-exr:not([hidden])') == 0);
   ev("document.querySelector('table.wk tr.rw td.id').click()", 0.2);
+  check('the opened row shows recent activity: 8 weekly cells and 3 months, with their sources', count('.wk-ex .ra-cell') == 8 && count('.wk-ex table.ra-months tbody tr') == 3
+        && q('.wk-ex').indexOf('weekly log, last 8 weeks, oldest to newest') > 0 && q('.wk-ex').indexOf('monthly panel') > 0, q('.wk-ex'));
+  check('weekly cells read as people say them: date, channel, response', ev("Array.from(document.querySelectorAll('.wk-ex .ra-cell')).map(function(c){return c.textContent}).join('|')") ==
+        'May 11no contact|May 18Emailresponded|May 25Callresponded|Jun 1Callresponded|Jun 8no contact|Jun 15Emailno response|Jun 22no contact|Jun 29no contact');
+  check('no-contact weeks are dashed and responses are coloured, not just worded', count('.wk-ex .ra-cell.none') == 4 && count('.wk-ex .ra-cell.act.ok') == 3 && count('.wk-ex .ra-cell.act.no') == 1);
+  check('the months table has the right figures, newest first', ev("Array.from(document.querySelectorAll('.wk-ex table.ra-months tbody tr')).map(function(r){return Array.from(r.cells).map(function(c){return c.textContent}).join(',')}).join('|')") ==
+        'Jun 2026,4,11,1 / 0,4|May 2026,0,0,7 / 3,7|Apr 2026,1,3,4 / 2,9');
+  check('it says the two feeds can disagree', q('.wk-ex').indexOf('separate feeds and do not always agree') > 0);
+  check('the sections come in order: reason, activity, months, approved message', (function(){var t=q('.wk-ex');return t.indexOf('Why this HCP now')<t.indexOf('Recent activity') && t.indexOf('Recent activity')<t.indexOf('Recent months') && t.indexOf('Recent months')<t.indexOf('Approved message')})());
   check('clicking a row opens the full reason and approved message', count('tr.wk-exr:not([hidden])') == 1 && q('.wk-ex').indexOf('Why this HCP now') >= 0 && q('.wk-ex').indexOf('Reason for H100001') >= 0 && q('.wk-ex').indexOf('Approved message') >= 0 && q('.wk-ex').indexOf('Suggested message for H100001') >= 0 && q('.wk-ex').indexOf('Comparator-class study, not about GLUCOREN') >= 0);
   check('an opened row does not repeat the box that sits above the list', count('tr.wk-exr:not([hidden])') == 1 && count('.wk-ex dl.asof-dl') == 0 && q('.wk-ex').indexOf('How current') == -1, q('.wk-ex'));
   ev("document.querySelector('table.wk tr.rw td.id').click()", 0.2);
   check('clicking again closes it', count('tr.wk-exr:not([hidden])') == 0);
+  ev("document.querySelectorAll('table.wk tr.rw td.id')[1].click()", 0.2);
+  check('when recent activity cannot be read the row says so, and the reason and message still show', q('tr.wk-exr:not([hidden])').indexOf('Recent activity is unavailable right now.') > 0 && q('tr.wk-exr:not([hidden])').indexOf('Why this HCP now') >= 0 && q('tr.wk-exr:not([hidden])').indexOf('Approved message') > 0 && count('tr.wk-exr:not([hidden]) .ra-cell') == 0, q('tr.wk-exr:not([hidden])'));
+  ev("document.querySelectorAll('table.wk tr.rw td.id')[1].click();document.querySelectorAll('table.wk tr.rw td.id')[2].click()", 0.2);
+  check('with no rows in either feed the row says so', q('tr.wk-exr:not([hidden])').indexOf('No weekly activity on record.') > 0 && q('tr.wk-exr:not([hidden])').indexOf('No monthly activity on record.') > 0 && count('tr.wk-exr:not([hidden]) .ra-cell') == 0, q('tr.wk-exr:not([hidden])'));
+  ev("document.querySelectorAll('table.wk tr.rw td.id')[2].click()", 0.2);
+  check('the new classes stay inside the detail box and leave the page\'s other styles alone', count('.ra-cell') == count('.wk-ex .ra-cell') && ev("getComputedStyle(document.querySelector('table.wk td.sgm')).borderRadius") == '0px');
   ev("document.querySelectorAll('table.wk tr.rw input')[0].click()", 0.5);
   check('unticking a call saves done=false and moves the progress', ev('JSON.stringify(window.__doneLog)') == '[{"hcp_id":"H100001","done":false}]' && q('#wkProg').indexOf('1 of 100') == 0, q('#wkProg'));
   ev("document.querySelectorAll('table.wk tr.rw input')[0].click()", 0.5);

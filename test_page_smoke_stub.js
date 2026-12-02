@@ -27,10 +27,14 @@ window.addEventListener('unhandledrejection', function(e){ window.__errs.push('r
     '/api/week': function(u){ window.__weekCalls=(window.__weekCalls||[]); window.__weekCalls.push(u);
         if(window.__weekFail) return {__status:500,error:'warehouse unavailable'};
         var q={}; (u.split('?')[1]||'').split('&').forEach(function(p){ var kv=p.split('='); if(kv[0]) q[kv[0]]=decodeURIComponent((kv[1]||'').replace(/\+/g,' ')); });
+        var actFor=function(id){ if(id==='H100002') return null; if(id==='H100003') return {weeks:[],months:[]};
+          return {weeks:[{week:'2026-05-11',action:'none',responded:false},{week:'2026-05-18',action:'email',responded:true},{week:'2026-05-25',action:'call',responded:true},{week:'2026-06-01',action:'call',responded:true},
+                         {week:'2026-06-08',action:'none',responded:false},{week:'2026-06-15',action:'email',responded:false},{week:'2026-06-22',action:'none',responded:false},{week:'2026-06-29',action:'none',responded:false}],
+                  months:[{month:'2026-06',rep_calls:4,samples:11,emails_sent:1,emails_opened:0,site_visits:4},{month:'2026-05',rep_calls:0,samples:0,emails_sent:7,emails_opened:3,site_visits:7},{month:'2026-04',rep_calls:1,samples:3,emails_sent:4,emails_opened:2,site_visits:9}]}; };
         var by={call:'Rep',email:'Marketing Cloud',digital:'Agency'};
         var all=[['H100001',1,'call','Movers','Midwest','Rep 1 (Midwest)',true],['H100002',2,'digital','Core','West','Rep 5 (West)',false],['H100003',3,'email','Long tail','South','Rep 3 (South)',false],
                  ['H100004',4,'call','Movers','Midwest','Rep 1 (Midwest)',false],['H100005',5,'call','Core','Northeast','Rep 2 (Northeast)',false]].map(function(a){ return {hcp_id:a[0],rank:a[1],channel:a[2],by:by[a[2]],segment:a[3],region:a[4],rep:a[5],
-            short:a[3]+'; 3 wk since last call; opens 43% of emails',why:'Reason for '+a[0]+'. In the last 4 weeks: 1 call, 1 email and 0 digital touches.',message:'Suggested message for '+a[0]+'.',pmid:'123',study:'A comparator study',done:a[6]}; });
+            short:a[3]+'; 3 wk since last call; opens 43% of emails',why:'Reason for '+a[0]+'. In the last 4 weeks: 1 call, 1 email and 0 digital touches.',message:'Suggested message for '+a[0]+'.',pmid:'123',study:'A comparator study',done:a[6],activity:actFor(a[0])}; });
         var f=all.filter(function(r){ return (!q.channel||q.channel==='all'||r.channel===q.channel) && (!q.rep||q.rep==='all'||r.rep===q.rep); });
         var off=+q.offset||0, lim=Math.min(+q.limit||25,3);
         return {rows:f.slice(off,off+lim),total:f.length,offset:off,limit:lim,progress:{done:window.__doneCount==null?2:window.__doneCount,target:100},
