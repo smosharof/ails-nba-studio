@@ -109,3 +109,12 @@ The Professor asked for concrete context, such as recent visits and notes, so a 
 - **The list is faster than before.** The page's independent reads (rows, total, model, progress, dates) now run together too, so adding a query made the page quicker (about 1 s against 2.4 to 3.9 s).
 - **Notes would be a separate feature:** a text box for reps and a new table, with access and privacy decisions, and it would be demo data, not CRM data. Not built.
 
+## Evaluation refreshed on the v3 model (Dec 2, 2026)
+
+After consent left the model, the validation numbers still described the old one, so `06_evaluation.py`, `04_budgeted_eval.py` and the policy evaluation in `03` were rerun on the live model (`policy_value.csv`, `calibration.csv`, `evaluation.json` and the budget curve files regenerated; the Part D benchmark and roster files do not depend on the model and were left alone).
+
+- **Nothing important moved.** Realized lift per contact at the 30% budget 0.386 against 0.372 (intervals overlap), stability over time unchanged, Movers still the only clearly positive segment, both leakage checks pass (shuffled outcomes give about zero lift), and the budget gains are within about 0.002 of the old curve at every budget.
+- **The caveat now rests on five splits, not two.** The old "1.6x to 2.5x" came from one split giving 0.37 and another giving 0.24, and the file behind the second was never found. Running the same out-of-fold calculation on five random fold splits gives 1.57x to 2.23x (about 1.9x on average), so the wording is now "roughly 1.6x to 2.2x". The 2.5x was not reproduced by any of them.
+- **Significance counts shifted, honestly reported.** At 20% the advantage fell from 3 of 3 runs to 2 of 3, and at 30% (the budget we use) and 50% it rose to 3 of 3, while 75% fell to 1 of 3. The counts flip in both directions on tiny changes in the intervals, so they are reported as they came out and not tuned. The README headline now leads with the 30% budget.
+- **Where the text changed:** the chat's caveat (`agent2.py`, both the prompt and the `model_info` summary), the README headline, results table and limitations, and the bundled `evaluation.json` the chat reads.
+

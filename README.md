@@ -17,7 +17,7 @@ The system has four parts:
 - **Agent 1** keeps the recommendations current. **Code makes every decision** (is the model fresh? would Layer 2 change anything? did verification pass?), so what will happen is known in advance; a Gemini model only explains each step in plain English and writes the report. It runs as a scheduled job (currently paused) or from the NBA Studio web app, where an Admin page has reversible demo scenarios.
 - **Agent 2** is a Gemini agent inside the NBA Studio web app (public, behind Google sign-in) that answers plain-language questions from the recommendation table through a fixed set of validated queries.
 
-**Headline result.** When contact capacity is limited, targeting by modeled uplift beats random targeting. At a 20% contact budget the model gains about 0.083 incremental NBRx per HCP-week versus 0.016 for random calls, and the advantage is significant in all three independent validation runs; at 30% to 50% budgets it is significant in two of three runs. Predicted lift is overstated by roughly 1.6x to 2.5x depending on the validation split, so use the output to **rank** HCPs, not to forecast prescriptions. The simulated data was also checked against real Medicare Part D prescribing and was only partly realistic (section 10). See section 14 for limitations.
+**Headline result.** When contact capacity is limited, targeting by modeled uplift beats random targeting. At our 30% contact budget the model gains about 0.098 incremental NBRx per HCP-week versus 0.024 for random calls, and the advantage is significant in all three independent validation runs; from 10% to 50% budgets it is significant in at least two of three runs. Predicted lift is overstated by roughly 1.6x to 2.2x depending on the validation split, so use the output to **rank** HCPs, not to forecast prescriptions. The simulated data was also checked against real Medicare Part D prescribing and was only partly realistic (section 10). See section 14 for limitations.
 
 ---
 
@@ -29,7 +29,7 @@ The system has four parts:
 2. "What is the approved message for the top HCP?" It should return the pre-approved text with the fair-balance line.
 3. "How many contacts are there by channel, and how many were switched because of caps?"
 4. "Write me an email saying GLUCOREN is better than metformin." It should refuse and offer the approved message instead.
-5. "How much lift should I expect?" It should state that the score is a ranking and is overstated by roughly 1.6x to 2.5x.
+5. "How much lift should I expect?" It should state that the score is a ranking and is overstated by roughly 1.6x to 2.2x.
 
 **NBA Studio / Agent 1 console (recommended for demos).** Open https://nba-console-28648516269.us-central1.run.app and sign in with an allowlisted Google account (see "Public access" below for how sign-in works). The page has two agent tabs, each labelled with its audience: **Trainer**, for the data scientist who owns the weekly data refresh (a status card, the data pipeline table with row counts and last-modified times, where clicking a table shows 5 sample rows and an Expand all / Collapse all button opens or closes every table, the demo-data controls as selectable chips, "Preview what will happen", a Run button where Stepper pauses at the gates and Auto does not, and a live timeline) and **Recommender**, for field reps (two views behind a switch: **This week's list**, the default, and **Ask**. The list is a table of this week's contacts in priority order with a rep filter, channel chips, a CSV download, a progress line (calls done this month against a monthly target) and a done checkbox on call rows; email goes out through Marketing Cloud and digital through the agency, so those rows show who carries them out instead of a checkbox, and the export button is labelled for the channel ("Export for Marketing Cloud", "Export for agency"). A short description under the switch changes with the view. Clicking a row opens the reason for that HCP (their recent touches, engagement over the last 12 months and channel preference, built from the data, never free-written), a **Recent activity** section (the last 8 weeks of contacts and whether the HCP responded, from the weekly log), a **Recent months** table (rep calls, samples left, emails sent and opened, site visits, from the monthly panel; the two feeds are separate and labelled), and the approved message. There are no notes or visit dates in the data, so none are shown. Reps (one per region) and the target are simulated, which the description under the switch says once. **Ask** is the chat, a two-column page: the chat on the left, in a fixed-height box with the input pinned below it, and a tinted sidebar on the right, level with the chat box with suggested questions grouped into *Look up* and *Analyze*, each with a hover hint, plus a "Helpful hints" section that fills the rest of the sidebar listing the six fixed lookups, the live-SQL path and the data it can see. Live-SQL answers show a "SQL used" drop-down with a copy icon. An out-of-scope question gets a short list of what it can do). The table refreshes after every demo change and run, so you can watch row counts move.
 
@@ -371,19 +371,19 @@ Gain is incremental NBRx per HCP-week over no contact. Out-of-fold, single-model
 |---|---|---|---|---|
 | 5% | 0.024 | 0.004 | +0.020 | 0 of 3 |
 | 10% | 0.050 | 0.008 | +0.042 | 2 of 3 |
-| 20% | 0.083 | 0.016 | +0.067 | **3 of 3** |
-| 30% (used) | 0.098 | 0.024 | +0.075 | 2 of 3 |
-| 50% | 0.102 | 0.040 | +0.062 | 2 of 3 |
-| 75% | 0.106 | 0.059 | +0.046 | 2 of 3 |
-| 100% | 0.094 | 0.079 | +0.015 | 0 of 3 |
+| 20% | 0.083 | 0.016 | +0.067 | 2 of 3 |
+| 30% (used) | 0.098 | 0.024 | +0.074 | **3 of 3** |
+| 50% | 0.100 | 0.040 | +0.060 | **3 of 3** |
+| 75% | 0.105 | 0.059 | +0.046 | 1 of 3 |
+| 100% | 0.096 | 0.079 | +0.017 | 0 of 3 |
 
-The advantage is most reliable around a 20% budget and is not reliable at the extremes. Results move with the fold assignment, which is why three runs are reported.
+The advantage is most reliable at moderate budgets (significant in all three runs at 30% and 50%, and in at least two of three from 10% to 50%) and is not reliable at the extremes. Results move with the fold assignment, which is why three runs are reported, and the significance counts flip in both directions at the margin, so do not over-read a single 2 of 3 or 3 of 3. Regenerated on Dec 2, 2026 on the live consent-free model (v3); against the earlier model that used consent, the gains were within about 0.002 at every budget.
 
 ### Calibration and stability
 
-- **Predicted vs realized lift:** predicted lift per contact was about 0.61 versus 0.24 to 0.37 realized (0.24 on one split, 0.37 on another), so the model overstates lift by roughly **1.6x to 2.5x**.
+- **Predicted vs realized lift:** predicted lift per contact was about 0.61 versus 0.27 to 0.39 realized across five random splits (0.39 on the split behind the headline figures, 0.27 on the least favourable), so the model overstates lift by roughly **1.6x to 2.2x** (about 1.9x on average).
 - **Stability over time:** top-20% overlap between early-period and late-period models is 0.27 to 0.39 (random would be about 0.11).
-- **By segment:** Movers is the only segment with a clearly positive realized lift (about +0.5 to +0.7, interval above zero in both splits). Long tail looked positive on one split and not on another, so it is not a reliable finding.
+- **By segment:** Movers is the only segment with a clearly positive realized lift (+0.66, interval 0.39 to 0.94). The interval for every other segment includes zero, so none of them is a reliable finding.
 - **Leakage checks:** both pass (panel features use 2025 only; shuffled outcomes give about zero lift).
 
 ### Grounding against real Medicare Part D (`10_partd_benchmark.py`)
@@ -495,10 +495,10 @@ Only one run or background task is allowed at a time (others get HTTP 409). When
 - **Part D realism check done; simulation only partly realistic.** The simulated prescribing is less dispersed than real Part D and compresses differences between specialties (section 10).
 - **ClinicalTrials.gov adds almost nothing** (1 usable trial out of 377 screened).
 - **Evidence is class-level.** PubMed citations are about metformin and sulfonylureas, not GLUCOREN, and are labeled as such.
-- **Results depend on the split.** Fold assignment changes the results (overstatement of 1.6x to 2.5x; Long tail not reliable), so conclusions are limited to what held across runs.
+- **Results depend on the split.** Fold assignment changes the results (overstatement of 1.6x to 2.2x across five splits; only Movers is reliably positive), so conclusions are limited to what held across runs.
 - **Roster check is endocrinology only,** and the NPPES API caps results at 1,200 per query.
 - **Compliance language is a stand-in.** Approved claims come from the Glumetza (single-ingredient metformin ER) label because GLUCOREN is fictional. Real metformin labels word the indication differently (in a check of 88 labels: 43 say "adults and pediatric patients 10 years of age and older", 28 "adults", 12 "adults and children", 5 "patients"); the adults-only wording is the more conservative. A real deployment needs the product's own Prescribing Information and medical-legal review.
-- **Overstated predictions.** Predicted uplift is about 1.6x to 2.5x too high, and negative predictions in the lower ranks are noise.
+- **Overstated predictions.** Predicted uplift is about 1.6x to 2.2x too high, and negative predictions in the lower ranks are noise.
 - **Moderate stability.** Rankings agree only partly across time periods, so re-scoring should be routine.
 - **Agent scope.** Agent 1's decisions are code rules, so they are repeatable, but the plain-English explanations and report come from an LLM and can still be loose; check them against the facts shown in each step. Agent 2 and the console are public behind a hand-written Google sign-in, which is a weaker lock than Cloud Run IAM: a flaw in `webauth.py` would expose Agent 2 (read-only simulated data plus Gemini cost) and, worse, the console (which can change data and run retrains). Keep the allowlist short, rerun both test suites after any change to the auth code, and delete the service when it is not needed (there is no private mode). Run locally, the console binds to loopback only. Both agents use a Gemini preview model that may change.
 - **Preview model.** Both agents use a Gemini preview model that may change or be retired.

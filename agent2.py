@@ -41,7 +41,7 @@ recommendation table using ONLY your tools. Rules:
   and always state each HCP's recommended channel in your answer.
 - Be concise and plain; use short lists or small tables. Lead with the answer.
 - 'uplift_score' is a RANKING score, not a promised outcome: validation showed the absolute size
-  is overstated by roughly 1.6x to 2.5x (depending on the validation split), and the ranking is only moderately
+  is overstated by roughly 1.6x to 2.2x (depending on the validation split), and the ranking is only moderately
   stable over time. The clearest gains were for the 'Movers' segment; other segments were not reliably positive. Say so when
   someone asks how much lift to expect, and call model_info for caveats.
 - Whenever you cite a PubMed reference, you MUST say it is comparator-class context (studies of metformin or
@@ -125,7 +125,7 @@ def model_info():
               f"COUNT(*) AS hcps, COUNTIF(contact_flag) AS contacts FROM {VIEW}")[0]
     meta["contact_budget"] = "top 30% of HCPs by ranking score"
     ev = Path(__file__).resolve().parent / "outputs" / "evaluation.json"
-    summary = ("Out-of-fold validation: actual lift per contact ~0.24-0.37 vs ~0.61 predicted (about 1.6x-2.5x overstated, "
+    summary = ("Out-of-fold validation: actual lift per contact ~0.27-0.39 vs ~0.61 predicted (about 1.6x-2.2x overstated, "
                "depending on the validation split); clearest gains for 'Movers', other segments not reliably positive; "
                "ranking only moderately stable over time. Data are simulated; real Part D comparison shows the "
                "simulation compresses differences between specialties.")
