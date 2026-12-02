@@ -30,6 +30,7 @@ import pandas as pd
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import common  # noqa: E402
 import compliance  # noqa: E402
+import data_dates  # noqa: E402
 import explain  # noqa: E402
 
 CHANNELS = ["call", "email", "digital"]
@@ -69,11 +70,11 @@ INPUT_QUERIES = {
     "hist": ("SELECT hcp_id, calls_4w, emails_4w, digital_4w, last_action, weeks_since_call, segment "
              "FROM nba.uplift_train QUALIFY ROW_NUMBER() OVER (PARTITION BY hcp_id ORDER BY week DESC) = 1"),
     "consent": "SELECT hcp_id, email_consent FROM nba.raw_hcp_segments",
-    # Facts used to explain each recommendation (nothing here feeds the model): who the HCP is, how they engaged in 2025,
-    # and which channel they say they prefer.
+    # Facts used to explain each recommendation (nothing here feeds the model): who the HCP is, how they engaged over the
+    # last 12 months of engagement data (its own clock, see data_dates), and which channel they say they prefer.
     "who": "SELECT hcp_id, region, specialty, practice_setting FROM nba.raw_hcp_master",
-    "eng": ("SELECT hcp_id, SAFE_DIVIDE(SUM(emails_opened), NULLIF(SUM(emails_sent), 0)) AS open_rate_2025, "
-            "AVG(web_visits) AS web_visits_mo_2025 FROM nba.raw_hcp_monthly WHERE CAST(month AS STRING) < '2026' GROUP BY hcp_id"),
+    "eng": ("SELECT hcp_id, SAFE_DIVIDE(SUM(emails_opened), NULLIF(SUM(emails_sent), 0)) AS open_rate_12m, "
+            f"AVG(web_visits) AS web_visits_mo_12m FROM nba.raw_hcp_monthly WHERE {data_dates.ENGAGEMENT_WINDOW} GROUP BY hcp_id"),
     "aff": ("SELECT hcp_id, ARRAY_AGG(channel ORDER BY affinity DESC LIMIT 1)[OFFSET(0)] AS top_affinity "
             "FROM nba.raw_channel_affinity WHERE affinity IS NOT NULL GROUP BY hcp_id"),
 }

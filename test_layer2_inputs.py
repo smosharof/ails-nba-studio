@@ -25,7 +25,7 @@ DATA = {
                           "last_action": ["none", "call"], "weeks_since_call": [3, 0], "segment": ["Core", "Movers"]}),
     "consent": pd.DataFrame({"hcp_id": ["H1", "H2"], "email_consent": [1, 0]}),
     "who": pd.DataFrame({"hcp_id": ["H1", "H2"], "region": ["West", "South"], "specialty": ["PCP", "NP/PA"], "practice_setting": ["IDN", "FQHC"]}),
-    "eng": pd.DataFrame({"hcp_id": ["H1"], "open_rate_2025": [0.4], "web_visits_mo_2025": [3.0]}),
+    "eng": pd.DataFrame({"hcp_id": ["H1"], "open_rate_12m": [0.4], "web_visits_mo_12m": [3.0]}),
     "aff": pd.DataFrame({"hcp_id": ["H2"], "top_affinity": ["rep_call"]}),
 }
 BY_SQL = {sql: name for name, sql in layer2.INPUT_QUERIES.items()}
@@ -57,7 +57,7 @@ def main():
     check("the result is right: one row per HCP, sorted, with every input joined", out.hcp_id.tolist() == ["H1", "H2"] and out.region.tolist() == ["West", "South"]
           and out.calls_4w.tolist() == [1, 2] and out.uplift_call.tolist() == [0.1, 0.2] and out.top_affinity.tolist()[1] == "rep_call", out.to_dict("list"))
     check("consent comes live from the segments table, not from the old recommendation row", out.email_consent.tolist() == [1, 0], out.email_consent.tolist())
-    check("a missing engagement or affinity row stays empty, as before", out.open_rate_2025.isna().tolist() == [False, True] and out.top_affinity.isna().tolist() == [True, False])
+    check("a missing engagement or affinity row stays empty, as before", out.open_rate_12m.isna().tolist() == [False, True] and out.top_affinity.isna().tolist() == [True, False])
 
     def failing(sql):
         if BY_SQL[sql] == "who":

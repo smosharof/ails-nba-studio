@@ -75,7 +75,7 @@ def budget_table(df, oof, seed):
 
 def main():
     cols = ", ".join(["hcp_id", "week", "action", "nbrx_2w"] + base.CAT + base.NUM)
-    df = base.bq_csv(f"SELECT {cols} FROM nba.uplift_train WHERE is_randomized ORDER BY hcp_id, week")
+    df = base.bq_csv(f"SELECT {cols} FROM nba.uplift_train WHERE is_randomized AND {base.OUTCOME_KNOWN} ORDER BY hcp_id, week")
     df = df.reset_index(drop=True)
     print(f"{len(df):,} randomized rows, {df.hcp_id.nunique():,} HCPs; features: {len(base.NUM) + len(base.CAT)}")
 

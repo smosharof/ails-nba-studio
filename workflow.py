@@ -205,7 +205,8 @@ def drift_check(cutoff):
     """Train through the cutoff, then score the randomized outcomes that arrived AFTER it."""
     import numpy as np
     cols = ", ".join(["hcp_id", "week", "action", "nbrx_2w"] + base.CAT + base.NUM)
-    df = common.bq_df(f"SELECT {cols} FROM nba.uplift_train WHERE is_randomized ORDER BY hcp_id, week").reset_index(drop=True)
+    df = common.bq_df(f"SELECT {cols} FROM nba.uplift_train WHERE is_randomized AND {base.OUTCOME_KNOWN} "
+                      f"ORDER BY hcp_id, week").reset_index(drop=True)
     tr = df[df.week <= cutoff].reset_index(drop=True)
     new = df[df.week > cutoff].reset_index(drop=True)
     if len(new) < 500:
@@ -238,8 +239,8 @@ def drift_check(cutoff):
 
 def retrain(through_week, version):
     cols = ", ".join(["hcp_id", "week", "action", "nbrx_2w"] + base.CAT + base.NUM)
-    df = common.bq_df(f"SELECT {cols} FROM nba.uplift_train WHERE is_randomized AND week <= '{through_week}' "
-                      f"ORDER BY hcp_id, week").reset_index(drop=True)
+    df = common.bq_df(f"SELECT {cols} FROM nba.uplift_train WHERE is_randomized AND {base.OUTCOME_KNOWN} "
+                      f"AND week <= '{through_week}' ORDER BY hcp_id, week").reset_index(drop=True)
     rec = base.score_and_write(df, version, write_files=False)
     return {"model_version": version, "trained_through": through_week, "train_rows": int(len(df)),
             "layer1_mix": rec.recommended_channel.value_counts().to_dict()}

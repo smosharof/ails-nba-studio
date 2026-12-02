@@ -34,6 +34,9 @@ MODEL_VERSION = os.environ.get("MODEL_VERSION", "baseline-tlearner-v1")
 TRAIN_MAX_WEEK = os.environ.get("TRAIN_MAX_WEEK")  # e.g. 2026-06-01; default = all weeks
 SKIP_EVAL = os.environ.get("SKIP_EVAL") == "1"
 CHANNELS = ["call", "email", "digital"]
+# A row can be fitted only once its prescription result has arrived. Results trail the contacts, so a week of calls can
+# be logged (and scored) before nbrx_2w is filled in; every fit filters on this.
+OUTCOME_KNOWN = "nbrx_2w IS NOT NULL"
 PROP = 0.25  # known randomization probability per action in the explore arm
 
 CAT = ["last_action", "specialty", "region", "practice_setting", "segment", "growth_group"]
@@ -255,7 +258,7 @@ def main():
     print("Loading randomized rows from BigQuery ...")
     cols = ", ".join(["hcp_id", "week", "action", "nbrx_2w"] + CAT + NUM)
     wk = f" AND week <= '{TRAIN_MAX_WEEK}'" if TRAIN_MAX_WEEK else ""
-    df = bq_csv(f"SELECT {cols} FROM nba.uplift_train WHERE is_randomized{wk} ORDER BY hcp_id, week")
+    df = bq_csv(f"SELECT {cols} FROM nba.uplift_train WHERE is_randomized AND {OUTCOME_KNOWN}{wk} ORDER BY hcp_id, week")
     print(f"  {len(df):,} rows, {df.hcp_id.nunique():,} HCPs (train through {TRAIN_MAX_WEEK or 'all weeks'})")
     pol = cal = None
     if not SKIP_EVAL:
