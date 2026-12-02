@@ -19,6 +19,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import answer_check  # noqa: E402
 import common  # noqa: E402
+import data_dates  # noqa: E402
 import sqltool  # noqa: E402
 import webauth  # noqa: E402
 
@@ -179,6 +180,8 @@ def ask(question: str):
     answer = common.run_agent(SYSTEM + capabilities_text(), question[:2000], tools, impls, max_steps=6, on_event=on_event)
     rev = answer_check.review(question, answer, evidence)     # grounding check + second-model judge, before anything is shown
     out = {"answer": rev["answer"], "tools_used": used, "review": rev["review"]}
+    if evidence and not rev["review"].get("blocked"):    # added by code, not the model, so the dates cannot be made up or left off
+        out["data_as_of"] = data_dates.as_of()["line"]
     if sql_log:
         out["sql"] = sql_log[-1]["sql"]
         out["sql_rows"] = sql_log[-1]["rows"]
@@ -199,7 +202,7 @@ async function go(){const a=document.getElementById('a');a.textContent='Thinking
 const r=await fetch('/ask',{method:'POST',headers:{'Content-Type':'application/json'},
 body:JSON.stringify({question:document.getElementById('q').value})});
 if(r.status===401){location='/login';return}
-const j=await r.json();a.textContent=j.answer||j.error||JSON.stringify(j)}</script>"""
+const j=await r.json();a.textContent=(j.answer||j.error||JSON.stringify(j))+(j.data_as_of?'\n\nData as of: '+j.data_as_of:'')}</script>"""
 
 # When set, every route except the sign-in flow needs a signed-in, allowlisted Google account (see webauth.py).
 REQUIRE_LOGIN = os.environ.get("NBA_REQUIRE_LOGIN") == "1"

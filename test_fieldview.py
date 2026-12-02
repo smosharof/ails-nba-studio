@@ -70,7 +70,7 @@ def main():
     answers[:] = [("WITH ev AS", [evil])]
     text = fv.csv_text(None, None)
     parsed = list(csv.reader(io.StringIO(text)))
-    check("CSV has the header and one row", parsed[0][:4] == ["rank", "hcp_id", "channel", "carried out by"] and parsed[0][-1] == "done (calls only)" and len(parsed) == 2, parsed)
+    check("CSV has the header and one row", parsed[0][:4] == ["rank", "hcp_id", "channel", "carried out by"] and parsed[0][9] == "done (calls only)" and len(parsed) == 2, parsed)
     check("CSV says who carries each channel out", parsed[1][3] == "Rep", parsed[1])
     check("CSV cells that start like a formula are neutralised", parsed[1][7].startswith("'=") and parsed[1][8].startswith("'+"), parsed[1])
     answers[:] = [("WITH ev AS", [row])]
