@@ -93,6 +93,21 @@ def main():
     first_fit = open("03_baseline_uplift.py").read().split("def main", 1)[1].split("bq_csv(", 1)[1].split("\n", 1)[0]
     check("the first training run reads only rows with results", "OUTCOME_KNOWN" in first_fit, first_fit)
     check("one shared definition of 'results arrived'", getattr(workflow.base, "OUTCOME_KNOWN", None) == OUTCOME_KNOWN)
+    # Every script that fits or evaluates on the training table must skip rows whose results have not arrived, the
+    # evaluation scripts included (a late week would otherwise break or skew them). Found by reading the source, so a
+    # new script that forgets the filter fails here.
+    import re
+    query = r"FROM nba\.uplift_train WHERE is_randomized"
+    scripts = ("03_baseline_uplift.py", "04_budgeted_eval.py", "06_evaluation.py", "workflow.py")
+    unfiltered = []
+    for name in scripts:
+        text = open(name).read()
+        for m in re.finditer(query, text):
+            if "OUTCOME_KNOWN" not in text[m.start():m.start() + 90]:
+                unfiltered.append((name, text[m.start():m.start() + 70]))
+    check("every script that reads randomized training rows skips rows without results", not unfiltered, unfiltered)
+    check("...and the scan really finds the queries (03, 04, 06 and two in workflow)",
+          sum(len(re.findall(query, open(n).read())) for n in scripts) == 5)
 
     # ---- email opens and site visits follow their own latest month
     eng = layer2.INPUT_QUERIES["eng"]

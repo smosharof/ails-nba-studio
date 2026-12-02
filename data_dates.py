@@ -89,7 +89,7 @@ def as_of():
              "period": f"Last {ENGAGEMENT_MONTHS} months, {_span(r['eng_from'], r['eng_to'])}" if r["eng_from"] and r["eng_to"] else "date unknown",
              "refresh": "Updated monthly"},
             {"source": "Prescription results",
-             "period": f"Up to {_day(r['outcomes_to'])}" if r["outcomes_to"] else "date unknown",
+             "period": f"For contacts up to {_day(r['outcomes_to'])}" if r["outcomes_to"] else "date unknown",
              "refresh": "Updated weekly, arrive after contacts"},
             {"source": "Priority order", "period": _model(r["mv"]),
              "refresh": f"Refreshed when {RETRAIN_AFTER_WEEKS} new weeks of results arrive"},

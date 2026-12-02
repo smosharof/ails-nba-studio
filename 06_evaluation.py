@@ -62,7 +62,7 @@ def boot_ratio(g, rng):
 
 def main():
     cols = ", ".join(["hcp_id", "week", "action", "nbrx_2w"] + base.CAT + base.NUM + ["growth_group"])
-    df = common.bq_df(f"SELECT {cols} FROM nba.uplift_train WHERE is_randomized ORDER BY hcp_id, week").reset_index(drop=True)
+    df = common.bq_df(f"SELECT {cols} FROM nba.uplift_train WHERE is_randomized AND {base.OUTCOME_KNOWN} ORDER BY hcp_id, week").reset_index(drop=True)
     rng = np.random.default_rng(SEED)
     out = {}
 

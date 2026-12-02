@@ -44,13 +44,13 @@ def main():
     check("touches: the 4 weeks the reason counts, ending at the latest touch week", t["period"] == "Last 4 weeks, up to Jun 29, 2026" and t["refresh"] == "Updated weekly", t)
     check("engagement: the 12 months the reason averages over", e["period"] == "Last 12 months, Jul 2025 to Jun 2026" and e["refresh"] == "Updated monthly", e)
     check("prescription results: the last week with results, and that they arrive after contacts",
-          x["period"] == "Up to Jun 29, 2026" and x["refresh"] == "Updated weekly, arrive after contacts", x)
+          x["period"] == "For contacts up to Jun 29, 2026" and x["refresh"] == "Updated weekly, arrive after contacts", x)
     check("priority order: the model's outcome cutoff and the retrain rule, in a rep's words", r["period"] == "Based on results up to Jun 29, 2026"
           and r["refresh"] == "Refreshed when 2 new weeks of results arrive", r)
     check("the line joins every source with its period and refresh", a["line"] ==
           "Your recent contacts (calls, emails, digital): Last 4 weeks, up to Jun 29, 2026 (updated weekly) · "
           "Email opens and website visits: Last 12 months, Jul 2025 to Jun 2026 (updated monthly) · "
-          "Prescription results: Up to Jun 29, 2026 (updated weekly, arrive after contacts) · "
+          "Prescription results: For contacts up to Jun 29, 2026 (updated weekly, arrive after contacts) · "
           "Priority order: Based on results up to Jun 29, 2026 (refreshed when 2 new weeks of results arrive)", a["line"])
 
     # the query reads the same data the reasons were built from
@@ -75,7 +75,7 @@ def main():
     t2, e2, x2, r2 = dd.as_of()["sources"]
     check("contacts show their own latest week, not held back by results", t2["period"] == "Last 4 weeks, up to Jul 6, 2026", t2)
     check("engagement shows its own latest month", e2["period"] == "Last 12 months, Aug 2025 to Jul 2026", e2)
-    check("results show the last week that has them", x2["period"] == "Up to Jun 22, 2026", x2)
+    check("results show the last week that has them", x2["period"] == "For contacts up to Jun 22, 2026", x2)
     check("the priority order shows the model's own cutoff", r2["period"] == "Based on results up to Jun 15, 2026", r2)
 
     # edge cases: one month, missing values, an unusual model version
