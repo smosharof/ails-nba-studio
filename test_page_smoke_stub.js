@@ -54,6 +54,30 @@ window.addEventListener('unhandledrejection', function(e){ window.__errs.push('r
         before:{model_version:'v',contacts:1,call:1,email:0,digital:0,substituted:0,compliance_failures:0},after:{model_version:'v',contacts:1,call:1,email:0,digital:0,substituted:0,compliance_failures:0},
         verify:{status:'PASS',checks:[{name:'check',ok:true,detail:'fine'}]},report:'- all good'}; }
   };
+  var plans={},marks={},reopenedDays={};
+  function sampleRows(rep){
+    var path='/api/week?rep='+encodeURIComponent(rep||'all');
+    return routes['/api/week'](path).rows.concat(routes['/api/week'](path+'&offset=3').rows);
+  }
+  routes['/api/call-plan']=function(u){
+    if(window.__weekFail)return {__status:500,error:'warehouse unavailable'};
+    var rep=new URL(u,'http://localhost').searchParams.get('rep');
+    var base=routes['/api/week']('/api/week');
+    return {demo_day:base.scoring_week,target:rep==='all'?500:100,reps:base.reps,dates:base.data_as_of,rows:sampleRows(rep).concat(sampleRows(rep).map(function(r){return Object.assign({},r,{archived:true})})).map(function(r){
+      return {hcp_id:r.hcp_id,week:r.archived?'2026-06-22':'2026-06-29',is_current:!r.archived,blocked_reason:r.rank===1?'email blocked: no email consent':null,final_channel:r.channel,priority_rank:r.rank,rep:r.rep,
+        specialty:r.rank%2?'Cardiology':'Primary care',substituted_from:r.rank===1?'email':null,
+        reopened_day:r.archived?null:reopenedDays[r.hcp_id],completed:r.archived?(r.hcp_id==='H100004'?'2026-06-24':null):r.hcp_id in marks?marks[r.hcp_id]:r.done?base.scoring_week:null,planned:!r.archived&&plans[r.hcp_id]||null,
+        brief:r.rank===1?'No email consent on file.':'Last call: 3 weeks ago.',why_now:r.why,message_guidance:r.message,evidence_title:r.study,evidence_pmid:r.pmid};
+    })};
+  };
+  routes['/api/contact-activity']=function(u){var id=new URL(u,'http://localhost').searchParams.get('hcp');
+    return {activity:sampleRows('all').find(function(r){return r.hcp_id===id}).activity}};
+  routes['/api/plan']=function(u,o){var b=JSON.parse(o.body);plans[b.hcp_id]=b.planned;return {planned:b.planned}};
+  var saveDone=routes['/api/done'];
+  routes['/api/done']=function(u,o){var result=saveDone(u,o),b=JSON.parse(o.body);if(!result.__status){
+      var row=routes['/api/call-plan']('/api/call-plan?rep=all').rows.find(function(r){return r.is_current&&r.hcp_id===b.hcp_id});
+      reopenedDays[b.hcp_id]=b.done?null:(row.completed||row.reopened_day);marks[b.hcp_id]=b.done?b.call_date:null;
+    }return result};
   window.fetch = function(u, o){
     var path = String(u).split('?')[0]; var fn = routes[path];
     var body = fn ? fn(String(u), o) : {error:'no route '+path}; var st = fn ? (body.__status||200) : 404;

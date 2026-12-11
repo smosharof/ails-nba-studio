@@ -531,3 +531,13 @@ Everything shares one GCP project and one BigQuery dataset, so coordinate deploy
 ## License
 
 No license is granted: all rights reserved. The code is public to read; please ask before reusing it.
+
+### Recommender call plan
+
+Week shows a published scoring week. Month combines the available scoring weeks starting in that month, including all three channels. Month groups repeat recommendations under the latest channel for each HCP. Each HCP appears once. Expanding the row shows a dated history of recommendations and recorded completions. Day is the rep's dated task list. The chart counts distinct HCPs recommended for calls and distinct HCPs with a logged completion by date. The summary also reports total logged calls against the month's recommendations, including later entries. Only the current published list accepts new plans or done marks. Older logged dates remain usable. The weekly CSV exports the current published rep/channel selection.
+
+Before deploying this version, coordinate with the project owner to apply the additive schema in 14_call_plan.sql once. The new dashboard reads existing tables without running setup. Plan changes are shared by simulated territory, like the existing done marks. Use the browser smoke fixture for a preview without BigQuery.
+
+Publishers using this version retain the outgoing recommendation list in recommendations_history when the scoring week advances. Coordinate setup and deployment of both the console and the Agent 1 job. Earlier weeks cannot be reconstructed from the current table alone.
+
+The call plan opens on the latest published scoring week. Day, Week, and Month share a planning date. The offline browser fixture uses its scoring date as the demo clock for sample completions. In the connected console, logging a call defaults to the actual date in New York.

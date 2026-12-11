@@ -211,11 +211,19 @@ class H(BaseHTTPRequestHandler):
                 return self._send(200, demo.options())
             if p == "/api/datasets":
                 return self._send(200, workflow.datasets_status())
-            if p in ("/api/week", "/api/week.csv"):
+            if p in ("/api/week", "/api/week.csv", "/api/call-plan", "/api/contact-activity"):
                 kind, lim, win = ("csv", CSV_LIMIT, CSV_WINDOW) if p.endswith(".csv") else ("week", WEEK_LIMIT, WEEK_WINDOW)
                 if REQUIRE_LOGIN and not webauth.rate_ok(user, kind, lim, win):
                     return self._send(429, {"error": "too many requests, please wait a few minutes"})
                 try:
+                    if p == "/api/call-plan":
+                        return self._send(200, fieldview.call_plan(query.get("rep")))
+                    if p == "/api/contact-activity":
+                        hcp = query.get("hcp", "")
+                        if not fieldview.HCP_RE.fullmatch(hcp):
+                            raise ValueError("Invalid HCP")
+                        activity = fieldview._activity([hcp])
+                        return self._send(200, {"activity": None if activity is None else activity.get(hcp, {"weeks": [], "months": []})})
                     if p.endswith(".csv"):
                         audit(user, "download_week", {"rep": query.get("rep"), "channel": query.get("channel")})
                         return self._send(200, fieldview.csv_text(query.get("rep"), query.get("channel")), "text/csv; charset=utf-8",
@@ -262,14 +270,20 @@ class H(BaseHTTPRequestHandler):
                 return self._send(400, {"error": str(e)[:300]})
             except Exception as e:  # noqa: BLE001
                 return self._send(500, {"error": str(e)[:300]})
-        if p == "/api/done":
+        if p in ("/api/done", "/api/plan"):
             if not self._done_ok(user):
                 return
             try:
                 body = self._body()
+                if p == "/api/plan":
+                    result = fieldview.plan_call(body.get("hcp_id"), body.get("week"), body["planned"])
+                    audit(user, "plan_call", {"hcp_id": body["hcp_id"], "planned": result["planned"]})
+                    return self._send(200, result)
                 if not isinstance(body.get("done"), bool):
                     return self._send(400, {"error": "done must be true or false"})
-                res = fieldview.mark_done(body.get("hcp_id"), body["done"], user)
+                if body.get("call_date") and not body.get("expected_week"):
+                    raise ValueError("A scoring week is required for dated calls")
+                res = fieldview.mark_done(body.get("hcp_id"), body["done"], user, **{k: body[k] for k in ("call_date", "expected_week") if k in body})
                 audit(user, "mark_done", {"hcp_id": res["hcp_id"], "done": res["done"]})
                 return self._send(200, res)
             except (ValueError, KeyError) as e:

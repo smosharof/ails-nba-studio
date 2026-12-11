@@ -183,6 +183,21 @@ def publish(out: pd.DataFrame, refresh_view: bool = True):
     The view only lists columns, so it needs rebuilding only when the table's columns change. Callers that know they
     are republishing the same columns (a consent withdrawal) pass refresh_view=False: that saves a second or two and
     one of BigQuery's rationed table updates."""
+    # Archive the outgoing week before replacing it. Same-week consent updates
+    # remain solely in the current table until that week is superseded.
+    if len(out) and "scoring_week" in out:
+        incoming = pd.to_datetime(out["scoring_week"]).dt.date.unique()
+        if len(incoming) != 1:
+            raise ValueError("Expected one scoring week per publication")
+        columns = ", ".join(OUT_COLS)
+        common.bq_query(f"""BEGIN TRANSACTION;
+            DELETE FROM nba.recommendations_history WHERE scoring_week IN
+              (SELECT DISTINCT scoring_week FROM nba.recommendations_final
+               WHERE CAST(scoring_week AS STRING) < '{incoming[0]}');
+            INSERT INTO nba.recommendations_history ({columns})
+              SELECT {columns} FROM nba.recommendations_final
+              WHERE CAST(scoring_week AS STRING) < '{incoming[0]}';
+            COMMIT TRANSACTION;""")
     common.bq_load_df(out, "recommendations_final")
     if refresh_view:
         common.bq_query(

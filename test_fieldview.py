@@ -45,6 +45,26 @@ def main():
     check("an unknown rep is refused", raises(fv._where, "Rep 1'; DROP TABLE x;--", None))
     check("an unknown channel is refused", raises(fv._where, None, "fax") and raises(fv._where, None, "call' OR '1'='1"))
 
+    check("a calendar date is strict ISO", fv.calendar_day("2028-02-29") == "2028-02-29"
+          and raises(fv.calendar_day, "2026-02-29") and raises(fv.calendar_day, "20261210"))
+    check("briefing explains the actual recorded limit", fv.briefing({"substituted_from":"email",
+          "blocked_reason":"email blocked: no email consent"}) == "No email consent on file.")
+    check("briefing handles single and double digit recency", all(str(n) in fv.briefing(
+          {"why_short": f"Movers; {n} wk since last call; opens 43% of emails"}) for n in (1, 11)))
+    check("planning rejects invalid records before writing", raises(fv.plan_call, "bad", "2026-06-29", None)
+          and raises(fv.plan_call, "H100001", "bad", None) and raises(fv.plan_call, "H100001", "2026-06-29", "bad"))
+    fv.plan_call("H100001", "2026-06-29", "2026-12-11")
+    check("plan eligibility and insert share a transaction", all(v in sqls[-1] for v in
+          ("BEGIN TRANSACTION", "ASSERT EXISTS", "contact_flag", "final_channel='call'", "COMMIT TRANSACTION")))
+    fv.plan_call("H100001", "2026-06-29", None)
+    check("removing a plan appends a null date", "NULL" in sqls[-1] and "INSERT INTO" in sqls[-1])
+    sqls.clear()
+    dashboard = fv.call_plan("Rep 2 (Northeast)")
+    check("opening the dashboard is read only", all(s.lstrip().upper().startswith(("WITH","SELECT")) for s in sqls))
+    check("empty territory keeps its own target and totals", dashboard["rows"] == [] and dashboard["target"] == 100)
+    check("calendar keeps old scores and uses logged dates for legacy marks", any(
+          "FULL JOIN calendar" in s and "COALESCE(call_date,DATE(done_at," in s and "m.region='Northeast'" in s for s in sqls))
+
     # ensure_table creates once
     del sqls[:]
     fv.ensure_table(); fv.ensure_table(); fv.ensure_table()
