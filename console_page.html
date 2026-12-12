@@ -102,7 +102,7 @@ table{border-collapse:collapse;width:100%;font-size:.8125rem;margin-top:8px}th,t
 .ask input:focus{outline:none;border-color:var(--accent)}.ask .btn{font-size:.8125rem;padding:9px 20px}
 .spin{display:inline-block;width:13px;height:13px;border:2px solid var(--border);border-top-color:var(--accent);border-radius:50%;animation:s 1s linear infinite;vertical-align:-2px;margin-right:8px}@keyframes s{to{transform:rotate(360deg)}}
 @media (max-width:640px){.nav .container{gap:8px}.who{display:none}.tab-btn{padding:0 8px}.tab-btn .tc{display:none}.hero h1{font-size:1.5rem}.brand small{display:none}}
-</style></head><body>
+.plan-chart{width:min(100%,640px);height:120px;display:block}.specialty-bar{display:flex;width:min(100%,560px);min-height:28px;margin:4px 0 10px}.specialty-bar button{border:0;cursor:pointer;color:white;min-width:2em}.specialty-bar .call{background:#265997}.specialty-bar .email{background:#276857}.specialty-bar .digital{background:#70478c}#dashboard button,#filters button,#feedback button{margin:3px}#scope{font-weight:600}#wkBody{overflow-x:auto}#planDate,#findHcp,#period,#callStatus{font:inherit;padding:4px}#wkBody details{margin-top:10px}#wkview{padding-top:12px}#wkview .wk-tools{gap:14px 22px;margin:10px 0;align-items:center;flex-wrap:wrap}#wkview [hidden]{display:none!important}.period-switch{display:inline-flex;gap:3px;padding:4px;background:rgba(115,135,155,.12);border-radius:10px}.period-switch button{font:inherit;color:inherit;border:0;background:transparent;padding:6px 18px;border-radius:7px;cursor:pointer}.period-switch [aria-pressed=true]{background:#265997;color:white}#wkProg:not(:empty),#dashboard:not(:empty){padding:18px 22px;margin:20px 0;border:1px solid rgba(125,140,155,.35);border-radius:12px}#wkProg h4,#dashboard h4{margin:0 0 10px}#wkProg .plan-chart{width:min(100%,680px);height:auto;margin:16px 0 6px}#wkview #scope{margin:24px 0 12px}#wkAsOf summary,.wk-ex summary{cursor:pointer}#wkBody .id button{white-space:nowrap}#wkBody td{padding-block:12px}#wkAsOf:empty,#feedback:empty{display:none}.row-undo{margin-left:8px}.wk-ex .wk-tools label{display:inline-grid;gap:3px}#filters:empty{display:none}.plan-date{display:block;font-size:.8em;margin-top:.35em;white-space:normal}</style></head><body>
 <header class="nav"><div class="container">
   <a class="brand" href="#trainer">
     <svg width="40" height="26" viewBox="0 0 56 36" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -146,8 +146,8 @@ table{border-collapse:collapse;width:100%;font-size:.8125rem;margin-top:8px}th,t
 <section id="tab-recommender" class="tab">
   <div class="hero"><h1>Recommender</h1>
     <p><b class="for">For field reps.</b> See who to contact this week and why, or ask questions about the recommendations.</p></div>
-  <div class="vsw" role="tablist" aria-label="Recommender views"><button type="button" class="on" id="vwList" role="tab" aria-selected="true">This week's list</button><button type="button" id="vwAsk" role="tab" aria-selected="false">Ask</button></div>
-  <p class="vdesc" id="descList">Your contacts for this week in priority order, with the reason for each HCP and the approved message. Calls are yours to make and tick off; emails go out through Marketing Cloud and digital through the agency, shown so you know what each HCP is receiving. Filter by rep or channel and download the list as a CSV. Reps and the monthly target are simulated. The data was loaded once, so the update schedule in the box below is the planned one, not live.</p>
+  <div class="vsw" role="tablist" aria-label="Recommender views"><button type="button" class="on" id="vwList" role="tab" aria-selected="true">Call plan</button><button type="button" id="vwAsk" role="tab" aria-selected="false">Ask</button></div>
+  <p class="vdesc" id="descList">Plan calls from the published weekly recommendations. Reps and monthly targets are simulated. Emails are handed to Marketing Cloud and digital contacts to the agency.</p>
   <p class="vdesc" id="descAsk" hidden>Ask about what the <a href="#trainer">Trainer</a> publishes: who to contact, through which channel, and why. The assistant reads only the recommendation data and cannot change anything, and messages come from pre-approved wording. For counts or comparisons it writes a read-only query, and the SQL is shown under the answer. Each answer from the data ends with the dates it covers; the refresh rates are the planned schedule.</p>
   <section id="wkview">
     <div class="wk-tools">
@@ -155,9 +155,14 @@ table{border-collapse:collapse;width:100%;font-size:.8125rem;margin-top:8px}th,t
       <span class="wk-chips" id="wkChips"></span><span class="sp"></span>
       <a class="btn btn--secondary btn--outline btn--sm" id="wkCsv" href="/api/week.csv" download>Download CSV</a>
     </div>
-    <div class="wk-prog" id="wkProg"></div>
+    <div class="wk-tools"><div class="period-switch" role="group" aria-label="List period" id="period"><button type="button" value="day">Day</button><button type="button" value="week">Week</button><button type="button" value="month">Month</button></div>
+<label id="editionLabel">Scoring week <select id="edition"></select></label><label id="dateLabel">Planning date <input type="date" id="planDate"></label>
+<label>Find HCP <input id="findHcp" type="search" placeholder="HCP ID"></label>
+<label id="statusLabel">Calls <select id="callStatus"><option value="all">All</option><option value="remaining">Remaining</option><option value="done">Done</option></select></label></div>
+<div id="wkProg"></div><div id="dashboard"></div><div id="filters"></div>
+<p id="feedback" role="status"></p>
     <div class="asof-box" id="wkAsOf" hidden></div>
-    <div id="wkBody"><span class="mute"><span class="spin"></span>Loading this week's contacts...</span></div>
+    <h3 id="scope"></h3><div id="wkBody"><span class="mute"><span class="spin"></span>Loading this week's contacts...</span></div>
     <p class="wk-note" id="wkNote"></p>
   </section>
   <div class="split" id="askview" hidden>
@@ -232,16 +237,19 @@ function showTab(n){if(['control','workflow','data'].includes(n))n='trainer';if(
 document.querySelectorAll('.tab-btn').forEach(b=>b.onclick=()=>showTab(b.dataset.tab));
 
 /* ---- Recommender: this week's list for field reps ---- */
-const WK={rep:'all',channel:'all',rows:[],total:0,prog:{done:0,target:0},loaded:false,t:0,open:new Set(),view:'list'};
-function wkQuery(extra){const q=new URLSearchParams();if(WK.rep!=='all')q.set('rep',WK.rep);if(WK.channel!=='all')q.set('channel',WK.channel);Object.entries(extra||{}).forEach(([k,v])=>q.set(k,v));return q.toString()}
-function wkView(v){WK.view=v;$('#wkview').hidden=v!=='list';$('#askview').hidden=v!=='ask';$('#descList').hidden=v!=='list';$('#descAsk').hidden=v!=='ask';
- [['#vwList','list'],['#vwAsk','ask']].forEach(([id,k])=>{$(id).classList.toggle('on',k===v);$(id).setAttribute('aria-selected',String(k===v))});
- if(v==='list')wkEnter()}
+const WK={rep:'all',channel:'call',period:'week',view:'list',rows:[],reps:[],open:new Set(),activities:new Map(),limit:25,specialty:null,alternative:false,loaded:false,serial:0};
+function localDay(){const parts=new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());const part=k=>parts.find(p=>p.type===k).value;return [part('year'),part('month'),part('day')].join('-')}
+function recordingDay(){return WK.demoDay||localDay()}
+function scoringWeekFor(day){
+ const monday=new Date(day+'T00:00:00Z');monday.setUTCDate(monday.getUTCDate()-((monday.getUTCDay()+6)%7));
+ return monday.toISOString().slice(0,10);
+}
+function wkView(v){if(v==='list'&&WK.view==='ask')WK.channel='call';WK.view=v;
+ for(const [id,visible] of [['#wkview',v==='list'],['#askview',v==='ask'],['#descList',v==='list'],['#descAsk',v==='ask']])$(id).hidden=!visible;
+ for(const [id,key] of [['#vwList','list'],['#vwAsk','ask']]){$(id).classList.toggle('on',v===key);$(id).setAttribute('aria-selected',String(v===key))}
+ if(v==='list'){WK.specialty=null;WK.alternative=false;wkEnter()}}
 $('#vwList').onclick=()=>wkView('list');$('#vwAsk').onclick=()=>wkView('ask');
-function wkEnter(){if(CURTAB==='recommender'&&WK.view==='list'&&(!WK.loaded||Date.now()-WK.t>60000))loadWeek(false,WK.loaded)}
-function wkProgress(){const p=WK.prog,e=$('#wkProg');e.textContent='';if(!p.target)return;
- const b=el('b','',p.done+' of '+p.target);const bar=el('span','wk-bar');const i=el('i');i.style.width=Math.min(100,Math.round(100*p.done/p.target))+'%';bar.append(i);
- e.append(b,el('span','',' calls done this month'),bar)}
+function wkEnter(){if(CURTAB==='recommender'&&WK.view==='list')loadWeek()}
 const RA_MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 function raDay(x){const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(x||'');return m&&+m[2]>=1&&+m[2]<=12?RA_MON[+m[2]-1]+' '+(+m[3]):(x||'')}
 function raMonth(x){const m=/^(\d{4})-(\d{2})$/.exec(x||'');return m&&+m[2]>=1&&+m[2]<=12?RA_MON[+m[2]-1]+' '+m[1]:(x||'')}
@@ -259,35 +267,176 @@ function raActivity(a){const f=document.createDocumentFragment();
   a.months.forEach(m=>{const tr=el('tr');[raMonth(m.month),m.rep_calls,m.samples,m.emails_sent+' / '+m.emails_opened,m.site_visits].forEach(v=>tr.append(el('td','',v)));tb.append(tr)});t.append(tb);f.append(t)}
  f.append(el('p','ra-note','The weekly log and the monthly panel are separate feeds and do not always agree.'));return f}
 function asofList(a){if(!a.sources||!a.sources.length)return el('p','asof',a.line);const dl=el('dl','asof-dl');a.sources.forEach(x=>dl.append(el('dt','',x.source),el('dd','',x.period),el('dd','rf',x.refresh)));return dl}
+function button(label,click){const b=el('button','chip',label);b.type='button';b.onclick=click;return b}
+function displayPlan(){WK.limit=25;wkRender()}
+function selectedDay(){return $('#planDate').value||currentEdition()||recordingDay()}
+function matchesDate(day){return day&&(WK.period==='month'?day.slice(0,7)===selectedDay().slice(0,7):day===selectedDay())}
+function editions(){return [...new Set(WK.rows.filter(r=>r.final_channel).map(r=>r.week))].sort().reverse()}
+function currentEdition(){return WK.rows.find(r=>r.is_current&&r.final_channel)?.week||editions()[0]}
+function selectedEdition(){const day=selectedDay();return editions().includes(day)?day:scoringWeekFor(day)}
+function matchesPeriod(r){
+ if(WK.period==='day')return matchesDate(r.planned)||matchesDate(r.completed)||matchesDate(r.reopened_day);
+ if(!r.final_channel)return false;
+ return WK.period==='week'?r.week===selectedEdition():r.week.slice(0,7)===selectedDay().slice(0,7)}
+function keyOf(r){return r.hcp_id+'/'+r.week}
+function monthGroups(rows){
+ const byHcp=new Map();
+ for(const r of rows){
+   if(!byHcp.has(r.hcp_id))byHcp.set(r.hcp_id,[]);
+   byHcp.get(r.hcp_id).push(r);
+ }
+ return [...byHcp.values()].map(history=>history.sort((a,b)=>b.week.localeCompare(a.week)))
+   .sort(([a],[b])=>Number(b.is_current)-Number(a.is_current)||a.priority_rank-b.priority_rank||a.hcp_id.localeCompare(b.hcp_id));
+}
+function matchesChannel(r){return WK.channel==='all'||(r.final_channel||'call')===WK.channel}
+function applyFilters(rows,ignoreStatus=false){const term=$('#findHcp').value.trim().toUpperCase(),status=$('#callStatus').value;
+ return rows.filter(r=>matchesChannel(r)&&r.hcp_id.includes(term)&&(!WK.specialty||(r.specialty||'Unspecified')===WK.specialty)&&(!WK.alternative||r.substituted_from)
+ &&(ignoreStatus||WK.channel!=='call'||status==='all'||(status==='done')===!!r.completed))}
+function monthChart(){
+ const e=$('#wkProg');e.replaceChildren();if(WK.channel!=='call'&&!(WK.channel==='all'&&WK.period!=='week'))return;
+ const month=(WK.period==='week'?(selectedEdition()||localDay()):selectedDay()).slice(0,7);
+ const n=new Date(Number(month.slice(0,4)),Number(month.slice(5)),0).getDate();
+ const calls=WK.rows.filter(r=>r.final_channel==='call'&&r.week.startsWith(month));
+ const groups=monthGroups(calls),target=groups.length,totals=Array(n).fill(0),issued=Array(n).fill(0);
+ const logs=calls.filter(r=>r.completed);
+ for(const history of groups){
+   issued[Number(history[history.length-1].week.slice(8))-1]++;
+   const first=history.map(r=>r.completed).filter(Boolean).sort()[0];
+   if(first&&first.startsWith(month))totals[Number(first.slice(8))-1]++;
+ }
+ for(let i=1;i<n;i++){totals[i]+=totals[i-1];issued[i]+=issued[i-1]}
+ const top=Math.max(1,target),today=recordingDay();
+ const elapsed=month<today.slice(0,7)?n:month===today.slice(0,7)?Number(today.slice(8)):0;
+ const withCall=new Set(logs.map(r=>r.hcp_id)).size;
+ e.append(el('h4','','Recommended calls and completions - '+raMonth(month)),
+ el('p','',target+' distinct HCPs recommended for a call | '+withCall+' with a logged call | '+logs.length+' calls logged against these recommendations.'));
+ const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');
+ svg.setAttribute('viewBox','0 0 640 175');svg.setAttribute('class','plan-chart');svg.setAttribute('role','img');
+ svg.setAttribute('aria-label','Cumulative calls by day. '+totals[n-1]+' distinct HCPs with calls logged within the month; '+target+' distinct HCPs recommended.');
+ function draw(tag,attrs,text){const node=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))node.setAttribute(k,v);if(text!==undefined)node.textContent=text;svg.append(node)}
+ const x=i=>47+i*575/n,y=v=>138-v*118/top;
+ for(const v of [...new Set([0,Math.round(top/4),Math.round(top/2),Math.round(3*top/4),top])]){
+ draw('line',{x1:x(0),x2:x(n),y1:y(v),y2:y(v),stroke:'currentColor',opacity:0.16});
+ draw('text',{x:39,y:y(v)+4,'text-anchor':'end',fill:'currentColor','font-size':12},v)}
+ for(const d of [1,8,15,22,n])draw('text',{x:x(d),y:159,'text-anchor':'middle',fill:'currentColor','font-size':12},raDay(month+'-'+String(d).padStart(2,'0')));
+ function line(values,color,dash){draw('polyline',{points:[[x(0),y(0)],...values.map((v,i)=>[x(i+1),y(v)])].map(p=>p.join(',')).join(' '),fill:'none',stroke:color,'stroke-width':3,'stroke-dasharray':dash})}
+ line(issued,'#808a98','6 4');line(totals.slice(0,elapsed),'#397ad2','none');
+ if(elapsed)draw('circle',{cx:x(elapsed),cy:y(totals[elapsed-1]),r:4,fill:'#397ad2'});
+ e.append(svg,el('small','','Solid: HCPs with a call logged by date | Dashed: HCPs recommended by scoring week'));
+ const guide=el('details');guide.append(el('summary','','How are HCPs counted?'),el('p','','Each HCP counts once per line. Totals include calls logged later against this month’s recommendations. The chart shows dates within the selected month.'));e.append(guide);
+
+}
+function dashboard(rows){
+ const e=$('#dashboard'),f=$('#filters');e.replaceChildren();f.replaceChildren();monthChart();
+ if(WK.channel==='all'&&WK.period!=='day'){
+ const alternatives=rows.filter(r=>r.substituted_from).length;
+ e.append(button(alternatives+' contacts assigned an alternative channel',()=>{WK.alternative=!WK.alternative;displayPlan()}),el('h4','','Recommended outreach by specialty'));
+ const groups=new Map();rows.forEach(r=>{const k=r.specialty||'Unspecified';if(!groups.has(k))groups.set(k,{call:0,email:0,digital:0});groups.get(k)[r.final_channel]++});
+ const total=g=>g.call+g.email+g.digital,max=Math.max(1,...Array.from(groups.values(),total));
+ for(const [name,g] of [...groups].sort((a,b)=>total(b[1])-total(a[1]))){const bar=el('div','specialty-bar');bar.style.width='min('+total(g)/max*100+'%, '+560*total(g)/max+'px)';e.append(el('span','',name+' · '+total(g)));
+ for(const ch of ['call','email','digital'])if(g[ch]){const b=button(g[ch],()=>{WK.specialty=name;WK.channel=ch;displayPlan()});b.className=ch;b.title=name+' · '+ch+' · '+g[ch];b.setAttribute('aria-label',b.title);b.style.flex=g[ch];bar.append(b)}e.append(bar)}
+ e.append(el('small','','Blue: call · Green: email · Purple: digital'));
+ }else if(WK.channel==='all'){
+ e.append(el('h4','','Call activity by specialty'));
+ const groups=new Map();for(const r of rows){const k=r.specialty||'Unspecified';groups.set(k,(groups.get(k)||0)+1)}
+ const max=Math.max(1,...groups.values());for(const [name,count] of [...groups].sort((a,b)=>b[1]-a[1])){
+ const b=button(name+' - '+count,()=>{WK.specialty=name;displayPlan()});b.style.display='block';const meter=el('meter');meter.max=max;meter.value=count;b.append(meter);e.append(b)}
+ if(!groups.size)e.append(el('p','','No calls planned or completed for this period.'));
+ }else if(WK.channel==='digital'||WK.channel==='email'){const owner=WK.channel==='email'?'Marketing Cloud':'agency';e.append(el('p','',rows.filter(matchesChannel).length+' '+WK.channel+' contacts · '+owner))}
+ if(WK.specialty||WK.alternative)f.append(button('Clear filter: '+[WK.specialty,WK.alternative?'alternative channel':''].filter(Boolean).join(', '),()=>{WK.specialty=null;WK.alternative=false;displayPlan()}));
+}
+async function updateCall(r,done,date,undo=true){
+ try{await api('/api/done',{hcp_id:r.hcp_id,expected_week:r.week,done,call_date:done?date:null});
+ const previous=r.completed;r.reopened_day=done?null:(previous||r.reopened_day);r.completed=done?date:null;WK.undo=undo?{key:keyOf(r),previous}:null;wkRender()}
+ catch(err){wkRender();$('#feedback').textContent='Could not save: '+err.message}
+}
+async function schedule(r,day){try{await api('/api/plan',{hcp_id:r.hcp_id,week:r.week,planned:day});r.planned=day;wkRender()}catch(err){$('#feedback').textContent='Could not save: '+err.message}}
+function undoButton(r){const previous=WK.undo.previous;const b=button('Undo',()=>updateCall(r,!!previous,previous,false));b.classList.add('row-undo');return b}
+function detail(r,box,history){
+ if(history){
+   const events=[];
+   for(const entry of history){
+     events.push({day:entry.week,text:'Recommended: '+entry.final_channel+(entry.substituted_from?' · '+entry.brief:'')});
+     if(entry.completed)events.push({day:entry.completed,text:'Call logged in Studio'});
+   }
+   events.sort((a,b)=>b.day.localeCompare(a.day));
+   box.append(el('h4','','Recommendation and call history'));
+   const list=el('ul');for(const event of events)list.append(el('li','',event.day+' · '+event.text));box.append(list);
+ }
+ box.append(el('h4','','Approved message'),el('p','msg',r.message_guidance||'No published message for this record.'));
+ if(r.final_channel==='call'&&r.is_current){const actions=el('div','wk-tools'),planned=el('input');planned.type='date';planned.value=r.planned||selectedDay();planned.setAttribute('aria-label','Planned call date');
+ const pl=el('label','','Planned for');pl.append(planned);actions.append(pl,button('Save planned date',()=>{if(planned.value)schedule(r,planned.value)}));if(r.planned)actions.append(button('Remove planned date',()=>schedule(r,null)));
+ const made=el('input');made.type='date';made.value=r.completed||recordingDay();made.max=recordingDay();made.setAttribute('aria-label','Actual call date');const actual=el('label','','Call made on');actual.append(made);actions.append(actual,button('Save call date',()=>{if(made.reportValidity()&&made.value)updateCall(r,true,made.value)}));box.append(actions)}
+ const hist=el('div');box.append(hist);if(WK.activities.has(r.hcp_id))hist.append(raActivity(WK.activities.get(r.hcp_id)));
+ else{hist.textContent='Loading contact history…';api('/api/contact-activity?hcp='+encodeURIComponent(r.hcp_id)).then(d=>{WK.activities.set(r.hcp_id,d.activity);hist.replaceChildren(raActivity(d.activity))}).catch(()=>hist.replaceChildren(raActivity(null)))}
+ const why=el('details');why.append(el('summary','','Published recommendation details'+(r.week?' - scoring week '+r.week:'')),el('p','',r.why_now||'Historical plan record.'));if(r.evidence_title)why.append(el('p','study','Comparator-class study, not about GLUCOREN (PubMed '+r.evidence_pmid+'): '+r.evidence_title));box.append(why);
+}
 function wkRender(){
- const sel=$('#wkRep');if(sel.options.length<=1&&WK.reps){WK.reps.forEach(r=>{const o=el('option','',r);o.value=r;sel.append(o)})}sel.value=WK.rep;
- const ch=$('#wkChips');ch.textContent='';[['all','All'],['call','Call'],['email','Email'],['digital','Digital']].forEach(([k,l])=>{const c=el('button','chip'+(WK.channel===k?' selected':''),l);c.type='button';c.onclick=()=>{WK.channel=k;loadWeek(false)};ch.append(c)});
- $('#wkCsv').href='/api/week.csv'+(wkQuery()?'?'+wkQuery():'');$('#wkCsv').textContent={email:'Export for Marketing Cloud',digital:'Export for agency'}[WK.channel]||'Download CSV';wkProgress();const ao=$('#wkAsOf');ao.textContent='';ao.hidden=!WK.asof;if(WK.asof)ao.append(el('h4','','How current this data is'),asofList(WK.asof));
- const body=$('#wkBody');body.textContent='';
- if(!WK.rows.length){body.append(el('p','mute','No contacts for this selection.'))}
- else{const t=el('table','wk');const hd=el('thead');const hr=el('tr');['Done / status','Rank','HCP','Channel','Segment','Rep','Why, in short',''].forEach(h=>hr.append(el('th','',h)));hd.append(hr);t.append(hd);const tb=el('tbody');
-  WK.rows.forEach(r=>{const tr=el('tr','rw'+(WK.open.has(r.hcp_id)?' open':''));const ck=el('td','ck');
-   if(r.channel==='call'){const cb=el('input');cb.type='checkbox';cb.checked=r.done;cb.setAttribute('aria-label','Mark '+r.hcp_id+' done');ck.append(cb);
-    cb.onclick=e=>e.stopPropagation();
-    cb.onchange=async()=>{cb.disabled=true;const want=cb.checked;try{await api('/api/done',{hcp_id:r.hcp_id,done:want});r.done=want;WK.prog.done=Math.max(0,WK.prog.done+(want?1:-1));wkProgress();say('#wkNote','')}catch(e){cb.checked=!want;say('#wkNote','Could not save: '+e.message,true)}cb.disabled=false}}
-   else{const st=el('span','pill mu',r.by);st.title='Carried out by '+r.by+'. Shown so you know what this HCP is receiving; there is nothing for you to tick off.';ck.append(st)}
-   const pill=el('td');pill.append(el('span','pill '+(r.channel==='call'?'ok':'mu'),r.channel[0].toUpperCase()+r.channel.slice(1)));
-   tr.append(ck,el('td','num',r.rank),el('td','id',r.hcp_id),pill,el('td','sgm',r.segment),el('td','rep',r.rep),el('td','why',r.short),el('td','chev','▾'));
-   const ex=el('tr','wk-exr');ex.hidden=!WK.open.has(r.hcp_id);const exc=el('td');exc.colSpan=7;const box=el('div','wk-ex');
-   box.append(el('h4','','Why this HCP now'),el('p','',r.why||'No reason on file.'));box.append(raActivity(r.activity));box.append(el('h4','','Approved message'),el('p','msg',r.message||'None.'));
-   if(r.study)box.append(el('p','study','Comparator-class study, not about GLUCOREN (PubMed '+r.pmid+'): '+r.study));
-   exc.append(box);ex.append(el('td'),exc);
-   tr.onclick=()=>{const o=ex.hidden;ex.hidden=!o;tr.classList.toggle('open',o);if(o)WK.open.add(r.hcp_id);else WK.open.delete(r.hcp_id)};
-   tb.append(tr,ex)});
-  t.append(tb);body.append(t);
-  if(WK.rows.length<WK.total){const m=el('button','btn btn--secondary btn--outline btn--sm wk-more','Show more');m.type='button';m.onclick=()=>loadWeek(true);body.append(m)}}
- if(!$('#wkNote').classList.contains('err'))$('#wkNote').textContent='Showing '+WK.rows.length+' of '+WK.total.toLocaleString()+' contacts, highest priority first. Click a row for the full reason and the approved message.'}
-async function loadWeek(more,quiet){const off=more?WK.rows.length:0;
- try{const d=await api('/api/week?'+wkQuery({offset:off,limit:25}));WK.rows=more?WK.rows.concat(d.rows):d.rows;WK.total=d.total;WK.prog=d.progress;WK.reps=d.reps;WK.asof=d.data_as_of;WK.loaded=true;WK.t=Date.now();
-  $('#wkNote').className='wk-note';wkRender()}
- catch(e){if(quiet===true&&WK.loaded)return;$('#wkBody').textContent='';say('#wkNote','Could not load the list: '+e.message,true)}}
-function wkRefresh(){WK.t=0;if(CURTAB==='recommender'&&WK.view==='list'&&WK.loaded)loadWeek(false,true)}
-$('#wkRep').onchange=function(){WK.rep=this.value;loadWeek(false)};
+ if(!WK.loaded)return;
+ $('#feedback').replaceChildren();for(const b of $('#period').children)b.setAttribute('aria-pressed',String(b.value===WK.period));
+ const rep=$('#wkRep');if(rep.options.length===1)WK.reps.forEach(v=>{const o=el('option','',v);o.value=v;rep.append(o)});rep.value=WK.rep;
+ const chips=$('#wkChips');chips.replaceChildren();for(const ch of ['call','all','email','digital']){const b=button(ch[0].toUpperCase()+ch.slice(1),()=>{WK.undo=null;WK.channel=ch;WK.specialty=null;WK.alternative=false;displayPlan()});b.classList.toggle('selected',WK.channel===ch);b.setAttribute('aria-pressed',String(WK.channel===ch));chips.append(b)}
+ const week=selectedEdition()||'unavailable',day=selectedDay(),periodRows=WK.rows.filter(matchesPeriod);
+ const groups=WK.period==='month'?monthGroups(periodRows):null;
+ const rows=groups?groups.map(history=>history[0]):periodRows,filtered=applyFilters(rows);
+ const lastLogged=new Map();
+ for(const entry of WK.rows){if(entry.completed&&entry.completed>(lastLogged.get(entry.hcp_id)||''))lastLogged.set(entry.hcp_id,entry.completed)}
+ const historyByHcp=new Map((groups||[]).map(h=>[h[0].hcp_id,h]));
+ const edition=$('#edition');edition.replaceChildren();if(!editions().includes(week)){const missing=el('option','',week+' (no published list)');missing.value=week;edition.append(missing)}for(const wk of editions()){const o=el('option','',wk);o.value=wk;edition.append(o)}edition.value=week;$('#editionLabel').hidden=WK.period!=='week';
+ $('#dateLabel').hidden=WK.period==='week';$('#statusLabel').hidden=WK.channel!=='call';
+ $('#callStatus').options[0].textContent='All';if(WK.channel==='call'){const calls=applyFilters(rows,true),done=calls.filter(r=>r.completed).length;['All ('+calls.length+')','Remaining ('+(calls.length-done)+')','Done ('+done+')'].forEach((label,i)=>$('#callStatus').options[i].textContent=label)}
+ $('#scope').textContent=WK.period==='week'?'Recommended contacts - week of '+week:WK.period==='month'?'Recommended contacts - '+raMonth(day.slice(0,7))+' ('+new Set(periodRows.map(r=>r.week)).size+' published weeks)':'Calls for '+day;
+
+
+ const csv=$('#wkCsv'),q=new URLSearchParams();if(WK.rep!=='all')q.set('rep',WK.rep);if(WK.channel!=='all')q.set('channel',WK.channel);
+ csv.hidden=WK.period!=='week'||week!==currentEdition();csv.href='/api/week.csv?'+q;csv.textContent={email:'Weekly export for Marketing Cloud',digital:'Weekly export for agency'}[WK.channel]||'Export full weekly list';
+ dashboard(rows);const ao=$('#wkAsOf');ao.replaceChildren();ao.hidden=!WK.asof;if(WK.asof){const info=el('details');info.append(el('summary','','How current is this data?'),asofList(WK.asof),el('p','mute','These dates describe the source data and ranking. Calls logged in Studio show the call date recorded by the rep. Older entries use the date they were marked done.'));ao.append(info)};
+ const body=$('#wkBody');body.replaceChildren();const t=el('table','wk'),head=t.createTHead().insertRow();
+ const showPlan=['all','call'].includes(WK.channel);
+ ;['Status','Rank','HCP','Channel','Specialty','Rep','What to know',...(showPlan?['Planned']:[]),'Details'].forEach(v=>head.append(el('th','',v)));const tb=t.createTBody();
+ filtered.slice(0,WK.limit).forEach(r=>{const tr=tb.insertRow();tr.className='rw';const status=tr.insertCell();status.className='ck';
+ if(r.final_channel==='call'&&r.is_current){const cb=el('input');cb.type='checkbox';cb.checked=!!r.completed;cb.setAttribute('aria-label','Mark '+r.hcp_id+' done');cb.onchange=()=>{cb.disabled=true;updateCall(r,cb.checked,recordingDay())};status.append(cb);if(WK.undo?.key===keyOf(r))status.append(undoButton(r))}
+ else status.textContent=r.completed?'Completed':r.final_channel&&!r.is_current?'Earlier this month':!r.final_channel?'Earlier plan':r.final_channel==='email'?'Marketing Cloud':'Agency';
+ tr.append(el('td','num',r.priority_rank||'-'));const id=tr.insertCell();id.className='id';id.textContent=r.hcp_id;
+ const history=historyByHcp.get(r.hcp_id);
+ if(history){
+ if(r.completed)status.append(el('small','plan-date','Call logged '+raDay(r.completed)));
+ else if(r===history[0]&&r.final_channel==='call'&&r.is_current){
+ status.append(el('small','plan-date','Recommended '+raDay(r.week)));
+ }else if(r===history[0])status.append(el('small','plan-date','Week of '+raDay(r.week)))}
+ const alternative=r.substituted_from?r.substituted_from+' to '+r.final_channel+'. '+(r.blocked_reason?r.brief:'Reason unavailable.'):'';
+ let context=alternative||r.brief;
+ if(!alternative){
+   if(r.completed)context='Call logged '+r.completed+'.';
+   else if(lastLogged.has(r.hcp_id))context='Last call logged in Studio: '+lastLogged.get(r.hcp_id)+'.';
+   else if(r.week&&context)context='As of '+raDay(r.week)+': '+context;
+ }
+ for(const v of [r.final_channel||'call (historical)',r.specialty||'Unspecified',r.rep,context,...(showPlan?[r.planned||'—']:[])])tr.append(el('td','',v));
+ const toggle=button(WK.open.has(keyOf(r))?'\u25be':'\u25b8',()=>{const k=keyOf(r);if(WK.open.has(k))WK.open.delete(k);else WK.open.add(k);wkRender()});
+ toggle.setAttribute('aria-label','Details for '+r.hcp_id);toggle.setAttribute('aria-expanded',String(WK.open.has(keyOf(r))));tr.insertCell().append(toggle);
+ tr.onclick=ev=>{if(!ev.target.closest('input,button'))toggle.click()};
+ if(WK.open.has(keyOf(r))){const cell=tb.insertRow().insertCell();cell.colSpan=showPlan?9:8;const box=el('div','wk-ex');detail(r,box,history);cell.append(box)}});
+ if(filtered.length)body.append(t);
+ else{let empty='No contacts match this selection.';
+ if(WK.period==='day'&&['email','digital'].includes(WK.channel))empty='Email and digital handoffs are available in the published weekly list.';
+ else if(WK.channel==='call'&&$('#callStatus').value==='remaining'&&rows.some(matchesChannel)&&rows.filter(matchesChannel).every(r=>r.completed))empty='All calls in this period are complete.';
+ else if(WK.period==='day'&&!rows.length)empty='No calls planned or completed for this day.';
+ body.append(el('p','mute',empty))}
+ const last=WK.undo&&WK.rows.find(r=>keyOf(r)===WK.undo.key);
+ if(last&&WK.channel==='call'&&!filtered.slice(0,WK.limit).includes(last)){const notice=el('p','',last.hcp_id+(last.completed?' marked done.':' reopened.'));notice.append(undoButton(last));body.append(notice)}
+ if(filtered.length>WK.limit)body.append(button('Show more',()=>{WK.limit+=25;wkRender()}));
+ if(WK.period==='day'&&selectedEdition()===currentEdition()&&['call','all'].includes(WK.channel)){const suggestions=$('#callStatus').value==='done'?[]:WK.rows.filter(r=>r.is_current&&r.final_channel==='call'&&!r.planned&&!r.completed&&!matchesDate(r.reopened_day)&&r.hcp_id.includes($('#findHcp').value.trim().toUpperCase())).slice(0,3);
+ if(suggestions.length){body.append(el('h4','','Suggested from the weekly list'));suggestions.forEach(r=>body.append(button('Plan '+r.hcp_id+' for '+day,()=>schedule(r,day))))}}
+ $('#wkNote').textContent='Showing '+Math.min(WK.limit,filtered.length)+' of '+filtered.length+(groups?' HCPs.':' contacts.');
+}
+async function loadWeek(quiet=false){const serial=++WK.serial;try{const data=await api('/api/call-plan?rep='+encodeURIComponent(WK.rep));if(serial!==WK.serial)return;
+ WK.rows=data.rows;WK.demoDay=data.demo_day||null;if(!$('#planDate').value)$('#planDate').value=currentEdition()||recordingDay();WK.reps=data.reps;WK.asof=data.dates;WK.target=data.target;WK.loaded=true;WK.activities.clear();$('#wkNote').className='wk-note';wkRender()}
+ catch(err){if(serial!==WK.serial||(quiet&&WK.loaded))return;WK.loaded=false;for(const id of ['#wkBody','#dashboard','#wkProg','#wkAsOf','#scope','#filters'])$(id).replaceChildren();say('#wkNote','Could not load call plan: '+err.message,true)}}
+function wkRefresh(){if(CURTAB==='recommender'&&WK.view==='list')loadWeek(true)}
+$('#wkRep').onchange=function(){WK.undo=null;WK.rep=this.value;WK.limit=25;WK.open.clear();$('#feedback').replaceChildren();loadWeek()};
+for(const b of $('#period').children)b.onclick=()=>{WK.period=b.value;WK.undo=null;WK.specialty=null;WK.alternative=false;displayPlan()};
+for(const id of ['#planDate','#callStatus'])$(id).onchange=displayPlan;
+$('#findHcp').oninput=displayPlan;$('#edition').onchange=function(){$('#planDate').value=this.value;displayPlan()};
 /* ---- status ---- */
 async function loadState(quiet){try{const s=await api('/api/state');setOperator(s.operator);attachRun(s.active_run);$('#minWeeks').textContent=s.rules.min_new_weeks;{const bz=s.busy&&/still running/.test(s.busy)?s.busy.replace(/^'(\w+)' is still running$/,'$1 is still running'):null;const im=$('#injMsg');if(bz&&!im.textContent)say('#injMsg','Working: '+bz+'.');else if(!bz&&/^Working: /.test(im.textContent))say('#injMsg','')}if(location.hash==='#admin')showTab('admin');const st=s.state,p=s.published,n=st.new_outcome_weeks,min=s.rules.min_new_weeks;
  let cls='ok',head='Model up to date',sub='The model has seen the latest outcomes.';

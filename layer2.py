@@ -177,12 +177,46 @@ def compute(budget_pct: float = BUDGET_PCT, refresh_reference: bool = False):
     return out, meta
 
 
-def publish(out: pd.DataFrame, refresh_view: bool = True):
+def _archive_outgoing_week(out: pd.DataFrame):
+    """Copy the published week into nba.recommendations_history when `out` starts a later week. Idempotent: it clears
+    the same weeks from history first, so a retry after a failed load cannot duplicate rows."""
+    if not (len(out) and "scoring_week" in out):
+        return
+    incoming = pd.to_datetime(out["scoring_week"]).dt.date.unique()
+    if len(incoming) != 1:
+        raise ValueError("Expected one scoring week per publication")
+    columns = ", ".join(OUT_COLS)
+    common.bq_query(f"""BEGIN TRANSACTION;
+        DELETE FROM nba.recommendations_history WHERE scoring_week IN
+          (SELECT DISTINCT scoring_week FROM nba.recommendations_final
+           WHERE CAST(scoring_week AS STRING) < '{incoming[0]}');
+        INSERT INTO nba.recommendations_history ({columns})
+          SELECT {columns} FROM nba.recommendations_final
+          WHERE CAST(scoring_week AS STRING) < '{incoming[0]}';
+        COMMIT TRANSACTION;""")
+
+
+def publish(out: pd.DataFrame, refresh_view: bool = True, archive: bool = True):
     """Write recommendations_final and refresh the view that Agent 2 reads.
 
     The view only lists columns, so it needs rebuilding only when the table's columns change. Callers that know they
     are republishing the same columns (a consent withdrawal) pass refresh_view=False: that saves a second or two and
-    one of BigQuery's rationed table updates."""
+    one of BigQuery's rationed table updates.
+
+    The history copy (the outgoing week, kept for the Recommender's monthly view) is a convenience, so it must never
+    block a publish. A consent withdrawal stays in the same week and passes archive=False, so it never touches history.
+    If the archive fails (table missing, columns out of step, quota), the failure is printed and written to run_log, and
+    the publish goes ahead; the missing week can be archived by hand before the next publish replaces it."""
+    if archive:
+        try:
+            _archive_outgoing_week(out)
+        except Exception as e:  # noqa: BLE001
+            print(f"WARNING: could not archive the outgoing week; publishing anyway: {e}", file=sys.stderr)
+            try:
+                common.log_run("layer2-publish", "layer2", "history_archive", "SKIPPED",
+                               rationale=f"archive failed, publish continued: {str(e)[:300]}", status="warn")
+            except Exception:  # noqa: BLE001  the audit write is best effort too
+                pass
     common.bq_load_df(out, "recommendations_final")
     if refresh_view:
         common.bq_query(

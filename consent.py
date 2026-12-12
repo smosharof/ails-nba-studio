@@ -69,7 +69,7 @@ def withdraw(hcp_id, progress=None):
             d = layer2.diff(published, out)
             say("Publishing")
             same_columns = len(published) > 0 and set(published.columns) == set(out.columns)
-            layer2.publish(out, refresh_view=not same_columns)
+            layer2.publish(out, refresh_view=not same_columns, archive=False)  # same week: nothing to archive
             marks["published"] = round(time.time() - t0, 1)
         except Exception:
             set_consent(hcp_id, before)

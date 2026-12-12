@@ -104,7 +104,7 @@ def recs_freshness():
 
 
 # Tables that exist in the dataset but are never shown or previewed in the console (audit trail and demo bookkeeping).
-HIDDEN_TABLES = {"run_log", "demo_changes", "rep_activity"}
+HIDDEN_TABLES = {"run_log", "demo_changes", "rep_activity", "rep_call_plan"}
 
 
 def _list_tables():

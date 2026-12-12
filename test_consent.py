@@ -53,7 +53,8 @@ class World:
                 raise self.compute_error
             return self.out, {"claim_source": "x"}
 
-        def publish(out, refresh_view=True):
+        def publish(out, refresh_view=True, archive=True):
+            self.archive = archive
             self.log.append(("publish",))
             self.refresh_view = refresh_view
             if self.publish_error:
@@ -98,6 +99,7 @@ def main():
     t = res["timings"]
     check("it reports stage timings in order, ending at the total", list(t) == ["recorded", "recomputed", "published"] and t["recorded"] <= t["recomputed"] <= t["published"] <= res["seconds"], (t, res["seconds"]))
     check("same columns as the published table: the view is not rebuilt", w.refresh_view is False, w.refresh_view)
+    check("a consent withdrawal never touches the weekly history", w.archive is False, w.archive)
     with World(published=pd.DataFrame()) as w:
         consent.withdraw("H100000")
     check("nothing published yet: the view is built", w.refresh_view is True, w.refresh_view)

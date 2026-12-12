@@ -9,6 +9,7 @@ same monthly target (REP_MONTHLY_TARGET). In production both would come from the
 and scoring week wins. That avoids UPDATE/DELETE statements, which BigQuery rations per table. The table holds the
 signed-in person's address, so it is hidden from the console's data browser.
 """
+from datetime import date
 import csv
 import io
 import re
@@ -162,7 +163,7 @@ def csv_text(rep=None, channel=None):
     return buf.getvalue()
 
 
-def mark_done(hcp_id, done, user):
+def mark_done(hcp_id, done, user, call_date=None, expected_week=None):
     """Record that a call was done (or un-done). Only HCPs on the current contact list can be marked, and only for calls."""
     ensure_table()
     if not HCP_RE.match(str(hcp_id or "")):
@@ -173,7 +174,97 @@ def mark_done(hcp_id, done, user):
     if row[0]["final_channel"] != "call":
         ch = row[0]["final_channel"]
         raise ValueError(f"{hcp_id} is {'an' if ch == 'email' else 'a'} {ch} contact, carried out by {CARRIED_OUT_BY.get(ch, 'someone else')}, so reps do not mark it done")
+    if expected_week is not None and row[0]["wk"] != expected_week:
+        raise ValueError("The scoring week changed. Refresh the list.")
+    extra_col = extra_val = ""
+    if call_date is not None and done:
+        day = calendar_day(call_date)
+        extra_col, extra_val = ", call_date", f", DATE '{day}'"
     who = str(user or "")[:200].replace("\\", "\\\\").replace("'", "\\'")
     flag = "TRUE" if bool(done) else "FALSE"
-    common.bq_query(f"INSERT INTO {ACT} (hcp_id, scoring_week, done, done_at, by_user) VALUES ('{hcp_id}', '{row[0]['wk']}', {flag}, CURRENT_TIMESTAMP(), '{who}')")
+    insert = f"INSERT INTO {ACT} (hcp_id, scoring_week, done, done_at, by_user{extra_col}) VALUES ('{hcp_id}', '{row[0]['wk']}', {flag}, CURRENT_TIMESTAMP(), '{who}'{extra_val})"
+    if expected_week is None:
+        common.bq_query(insert)
+    else:
+        wk = calendar_day(expected_week)
+        date_check = (f"ASSERT DATE '{day}' <= CURRENT_DATE('America/New_York') AS 'Future call date';"
+                      if call_date is not None and done else "")
+        common.bq_query(f"""BEGIN TRANSACTION;
+            {date_check}
+            ASSERT EXISTS(SELECT 1 FROM {REC} WHERE hcp_id='{hcp_id}' AND contact_flag AND final_channel='call'
+                AND CAST(scoring_week AS STRING)='{wk}') AS 'Refresh the call plan';
+            {insert}; COMMIT TRANSACTION;""")
     return {"hcp_id": hcp_id, "done": bool(done), "scoring_week": row[0]["wk"]}
+
+def calendar_day(value):
+    if not isinstance(value, str) or not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", value):
+        raise ValueError("Choose a valid calendar date")
+    return date.fromisoformat(value).isoformat()
+
+
+def plan_call(hcp, week, day):
+    if not isinstance(hcp, str) or not HCP_RE.fullmatch(hcp):
+        raise ValueError("Invalid HCP")
+    week = calendar_day(week)
+    planned = "NULL" if day is None else f"DATE '{calendar_day(day)}'"
+    # Validate the published call within the same statement as the append.
+    sql = f"""BEGIN TRANSACTION;
+    ASSERT EXISTS(SELECT 1 FROM {REC} WHERE hcp_id='{hcp}' AND CAST(scoring_week AS STRING)='{week}'
+                  AND contact_flag AND final_channel='call') AS 'Refresh the list; call is no longer eligible';
+    INSERT INTO nba.rep_call_plan (hcp_id,scoring_week,planned,recorded)
+      VALUES ('{hcp}','{week}',{planned},CURRENT_TIMESTAMP());
+    COMMIT TRANSACTION;"""
+    common.bq_query(sql)
+    return {"planned": day}
+
+
+def briefing(row):
+    original, reason = row.get("substituted_from"), row.get("blocked_reason") or ""
+    if original and "no email consent" in reason:
+        return "No email consent on file."
+    if original and "frequency cap" in reason:
+        return f"The {original} contact limit has been reached."
+    if original and "back-to-back" in reason:
+        return "The last contact was already an email."
+    parts = (row.get("why_short") or "").split("; ")
+    if len(parts) > 1:
+        value = parts[1]
+        match = re.fullmatch(r"(\d+) wk since last call", value)
+        if match:
+            count = int(match[1])
+            return f"Last call: {count} {'week' if count == 1 else 'weeks'} ago."
+        return value.capitalize() + "."
+    return "See contact history for context."
+
+
+def call_plan(rep):
+    """One read-only snapshot. Previous scoring weeks contribute only recorded plans and completions."""
+    where = _where(rep, None)
+    region = "" if not rep or rep == "all" else f"AND m.region='{REPS[rep]}'"
+    rows = common.bq_query(f"""
+    WITH current_week AS (SELECT MAX(scoring_week) wk FROM {REC}),
+    editions AS (SELECT r.*, TRUE is_current FROM {REC} r
+      UNION ALL BY NAME SELECT h.*, FALSE is_current FROM nba.recommendations_history h
+      WHERE h.scoring_week != (SELECT wk FROM current_week)),
+    published AS (SELECT r.* FROM editions r JOIN nba.raw_hcp_master m USING(hcp_id) WHERE {where}),
+    plans AS (SELECT * FROM nba.rep_call_plan
+      QUALIFY ROW_NUMBER() OVER(PARTITION BY hcp_id,scoring_week ORDER BY recorded DESC)=1),
+    marks AS (SELECT hcp_id,scoring_week,IF(done,COALESCE(call_date,DATE(done_at,'America/New_York')),NULL) completed,
+      IF(done,NULL,FIRST_VALUE(IF(done,COALESCE(call_date,DATE(done_at,'America/New_York')),NULL) IGNORE NULLS)
+        OVER(PARTITION BY hcp_id,scoring_week ORDER BY done_at DESC
+             ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING)) reopened_day
+      FROM {ACT} QUALIFY ROW_NUMBER() OVER(PARTITION BY hcp_id,scoring_week ORDER BY done_at DESC)=1),
+    calendar AS (SELECT hcp_id,scoring_week,planned,completed,reopened_day FROM plans FULL JOIN marks USING(hcp_id,scoring_week)),
+    contacts AS (SELECT COALESCE(r.hcp_id,c.hcp_id) hcp_id, COALESCE(CAST(r.scoring_week AS STRING),c.scoring_week) week,
+      r.is_current,r.priority_rank,r.final_channel,r.substituted_from,r.blocked_reason,r.why_short,r.why_now,r.message_guidance,
+      r.evidence_pmid,r.evidence_title,r.segment,c.planned,c.completed,c.reopened_day FROM published r FULL JOIN calendar c
+      ON r.hcp_id=c.hcp_id AND CAST(r.scoring_week AS STRING)=c.scoring_week)
+    SELECT contacts.*,m.specialty,m.region FROM contacts JOIN nba.raw_hcp_master m USING(hcp_id)
+    WHERE (final_channel IS NOT NULL OR planned IS NOT NULL OR completed IS NOT NULL OR reopened_day IS NOT NULL) {region}
+    ORDER BY priority_rank IS NULL,priority_rank,hcp_id
+    """)
+    for r in rows:
+        r["brief"] = briefing(r)
+        r["rep"] = _rep_of(r["region"])
+    return {"rows": rows, "reps": list(REPS), "target": REP_MONTHLY_TARGET * (len(REPS) if rep in (None,"all") else 1),
+            "dates": data_dates.as_of()}

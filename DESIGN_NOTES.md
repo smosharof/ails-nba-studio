@@ -118,3 +118,17 @@ After consent left the model, the validation numbers still described the old one
 - **Significance counts shifted, honestly reported.** At 20% the advantage fell from 3 of 3 runs to 2 of 3, and at 30% (the budget we use) and 50% it rose to 3 of 3, while 75% fell to 1 of 3. The counts flip in both directions on tiny changes in the intervals, so they are reported as they came out and not tuned. The README headline now leads with the 30% budget.
 - **Where the text changed:** the chat's caveat (`agent2.py`, both the prompt and the `model_info` summary), the README headline, results table and limitations, and the bundled `evaluation.json` the chat reads.
 
+
+## Call planning in the Recommender
+
+Week displays a published edition. Month groups by HCP so a repeated weekly suggestion does not inflate the worklist. The latest channel appears on the row and the underlying dated recommendations and call completions remain available in its details. Monthly coverage counts distinct HCPs; logged calls count events attached to distinct HCP/week recommendations. Day is a dated worklist, with suggestions in published priority order. A reopened call stays on its original day. Reps are shared simulated territories. The demo opens on the scoring week; a connected console records an actual call date separately from the audit timestamp.
+
+Superseded weekly editions are captured at publication so the monthly view can be reproduced going forward. A same-week consent update replaces the live edition. When a later week arrives, history retains the final outgoing edition, including its consent adjustments. History creation and the outgoing-table replacement are separate operations; test_publish_history.py exercises a retry after the replacement fails. The app excludes the current edition from its history read. This design assumes coordinated publishers, as in the existing deployment workflow.
+
+### Review and rollout
+
+1. From the repo root run the offline history, field-view, consent, authentication and table-preview tests with Python isolated mode. Run the real WebKit fixture with ./test_page_smoke.sh on macOS. The fixture supplies server responses and needs no cloud credentials.
+2. Open a PR from the feature branch into main. Include verification results and any platform failures. The standalone local preview is outside the repository. Review the new table access, the optional call date, and Layer 2 publication together.
+3. Merge after owner approval. Merging performs no database or Cloud Run operation.
+4. Coordinate the rollout with the group. In the intended project, apply 14_call_plan.sql in BigQuery before deploying. It preserves existing activity rows, adds nullable call_date, and creates rep_call_plan and recommendations_history if absent. Verify the column and both tables are present. History starts with editions available from rollout onward. No historical backfill or retraining is required.
+5. Redeploy the Agent 1 job and console using the existing deployment script. Verify the weekly list and monthly view load. Coordinate any verification that writes a planned or completed call because it changes shared data.
