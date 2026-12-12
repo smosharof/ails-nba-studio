@@ -1,4 +1,4 @@
-﻿"""Offline regression checks for weekly publication. Run: python3 -I test_publish_history.py."""
+"""Offline regression checks for weekly publication. Run: python3 -I test_publish_history.py."""
 import sqlite3
 import sys
 import unittest
@@ -62,6 +62,23 @@ class PublishHistoryTests(unittest.TestCase):
         self.assertEqual(self.history(), [("H100001", "2026-06-22", "call"), ("H100002", "2026-06-22", "digital")])
         self.assertEqual(self.db.execute("SELECT DISTINCT scoring_week FROM nba.recommendations_final").fetchall(),
                          [("2026-06-29",)])
+
+    def test_archive_failure_does_not_block_publish(self):
+        self.publish("2026-06-22", "email")
+        self.db.execute("DROP TABLE nba.recommendations_history")   # as if 14_call_plan.sql had not been applied
+        self.publish("2026-06-29", "call")                          # must still publish
+        current = self.db.execute("SELECT DISTINCT scoring_week FROM nba.recommendations_final").fetchall()
+        self.assertEqual(current, [("2026-06-29",)])
+
+    def test_archive_false_never_touches_history(self):
+        self.publish("2026-06-22", "email")
+        statements = []
+        real = layer2.common.bq_query
+        with patch.object(layer2.common, "bq_query", side_effect=lambda sql: (statements.append(sql), real(sql))[1]):
+            frame = pd.DataFrame([("H100001", "2026-06-29", "call")], columns=["hcp_id", "scoring_week", "final_channel"])
+            layer2.publish(frame, refresh_view=False, archive=False)
+        self.assertFalse(any("recommendations_history" in s for s in statements))
+        self.assertEqual(self.history(), [])
 
 
 if __name__ == "__main__":
