@@ -143,9 +143,11 @@ function run(argv){
   check('while the withdrawal runs, the page says which stage it is in', q('#injMsg') == 'Working: Recomputing Layer 2...', q('#injMsg'));
   ev("1", 1.8);
   check('applying a change tells the other windows', ev('window.__got') >= 1, ev('window.__got'));
+  var cnm = ev("hcpName('H100001')+'|'+hcpName('H100002')").split('|');
+  check('the consent picker shows names as labels while the choices stay the real IDs', count('#opts .opt:first-child .chip, #opts .opt:first-child option') == 2 && ev("Array.from(document.querySelectorAll('#opts .opt:first-child .chip, #opts .opt:first-child option')).map(function(e){return e.textContent}).every(function(t,i){return t.indexOf(['" + cnm[0] + "','" + cnm[1] + "'][i])>=0 && !/H10000\\d/.test(t)})") == 1 && ev("Array.from(document.querySelectorAll('#opts .opt:first-child option')).every(function(o,i){return o.value==['H100001','H100002'][i]})") == 1, ev("Array.from(document.querySelectorAll('#opts .opt:first-child .chip, #opts .opt:first-child option')).map(function(e){return e.textContent+'='+e.value}).join(' | ')"));
   check('Apply on Consent withdrawal sends the selected HCP and runs it as a task', ev('JSON.stringify(window.__injected[0])') == '{"option":"consent","hcp_id":"H100002"}', ev('JSON.stringify(window.__injected)'));
-  check('the result shows Layer 1 unchanged next to Layer 2 changed', count('#injPanel .cmpcol') == 2 && q('#injPanel .cmpcol:nth-child(1) h4') == 'Layer 1: the model' && q('#injPanel .cmpcol:nth-child(1)').indexOf('Did not change') > 0 && q('#injPanel .cmpcol:nth-child(1)').indexOf('Model version v2-thru-2026-06-29, unchanged') > 0 && q('#injPanel .cmpcol:nth-child(1)').indexOf('0 of 6,000 HCPs differ') > 0 && q('#injPanel .cmpcol:nth-child(1)').indexOf('Still prefers email for H100001') > 0 && q('#injPanel .cmpcol:nth-child(1)').indexOf('No retraining, no feature rebuild') > 0, q('#injPanel'));
-  check('...and says what Layer 2 did and how fast', q('#injPanel .cmpcol:nth-child(2) h4') == 'Layer 2: the rules' && q('#injPanel .cmpcol:nth-child(2)').indexOf('Republished in 12.3 seconds') > 0 && q('#injPanel .cmpcol:nth-child(2)').indexOf('H100001: email to call') > 0 && q('#injPanel .cmpcol:nth-child(2)').indexOf('no email consent') > 0 && q('#injPanel .cmpcol:nth-child(2)').indexOf('5 HCPs changed in total') > 0, q('#injPanel'));
+  check('the result shows Layer 1 unchanged next to Layer 2 changed', count('#injPanel .cmpcol') == 2 && q('#injPanel .cmpcol:nth-child(1) h4') == 'Layer 1: the model' && q('#injPanel .cmpcol:nth-child(1)').indexOf('Did not change') > 0 && q('#injPanel .cmpcol:nth-child(1)').indexOf('Model version v2-thru-2026-06-29, unchanged') > 0 && q('#injPanel .cmpcol:nth-child(1)').indexOf('0 of 6,000 HCPs differ') > 0 && q('#injPanel .cmpcol:nth-child(1)').indexOf('Still prefers email for ' + cnm[0]) > 0 && q('#injPanel .cmpcol:nth-child(1)').indexOf('H100001') == -1 && q('#injPanel .cmpcol:nth-child(1)').indexOf('No retraining, no feature rebuild') > 0, q('#injPanel'));
+  check('...and says what Layer 2 did and how fast', q('#injPanel .cmpcol:nth-child(2) h4') == 'Layer 2: the rules' && q('#injPanel .cmpcol:nth-child(2)').indexOf('Republished in 12.3 seconds') > 0 && q('#injPanel .cmpcol:nth-child(2)').indexOf(cnm[0] + ': email to call') > 0 && q('#injPanel .cmpcol:nth-child(2)').indexOf('H100001') == -1 && q('#injPanel .cmpcol:nth-child(2)').indexOf('no email consent') > 0 && q('#injPanel .cmpcol:nth-child(2)').indexOf('5 HCPs changed in total') > 0, q('#injPanel'));
   check('the one-line summary is shown too', q('#injMsg').indexOf('Layer 1 (model) unchanged') > 0, q('#injMsg'));
   ev("document.querySelectorAll('#opts .opt .btn')[1].click()", 1.8);
   check('applying the other scenario clears the comparison', count('#injPanel .cmpcol') == 0 && q('#injMsg').indexOf('Layer 1 was retrained') == 0, q('#injMsg'));
@@ -166,8 +168,36 @@ function run(argv){
   check('the Recommender opens on this week\'s list, not the chat', count('#wkview:not([hidden])') == 1 && count('#askview[hidden]') == 1 && count('#vwList.on') == 1 && count('#vwAsk.on') == 0);
   check('Studio log replaces older recency in the rep briefing',q('#wkBody').indexOf('Last call logged in Studio: 2026-06-24')>=0);
   check('opens on Call and shows monthly progress',q('#wkChips .selected')==='Call'&&count('#wkBody .rw')===3&&count('.plan-chart')===1);
+  // ---- demo-only HCP names (client-side; the real ID is still what is sent and stored)
+  ev("window.__spy=[];(function(){var f=window.fetch;window.fetch=function(u,o){window.__spy.push({u:String(u),b:o&&o.body||null});return f.apply(this,arguments)}})()", 0.1);
+  function findHcpBy(term){ ev("(function(){var i=document.querySelector('#findHcp');i.value=" + JSON.stringify(term) + ";i.dispatchEvent(new Event('input',{bubbles:true}))})()", 0.3); }
+  function rowsWith(id){ return ev("Array.from(document.querySelectorAll('#wkBody .rw')).filter(function(r){return r.querySelector('.id')&&r.querySelector('.id').textContent.indexOf('" + id + "')>=0}).length"); }
+  var nm1 = ev("hcpName('H100001')"), nm4 = ev("hcpName('H100004')"), nmTwice = ev("hcpName('H100004')");
+  check('hcpName is deterministic: the same ID always gives the same name', typeof nm4 == 'string' && nm4.length > 0 && nm4 == nmTwice && ev("hcpName('H100001')") == nm1, nm4 + ' / ' + nmTwice);
+  check('hcpName gives "First Last": two capitalised words, no digits, never the ID', /^[A-Z][A-Za-z'\-]+ [A-Z][A-Za-z'\-]+$/.test(nm4) && /^[A-Z][A-Za-z'\-]+ [A-Z][A-Za-z'\-]+$/.test(nm1) && nm4.indexOf('H1000') == -1, nm1 + ' / ' + nm4);
+  check('hcpName gives different people different names (at least 8 distinct names for 10 IDs)', ev("new Set(Array.from({length:10},function(_,i){return hcpName('H1000'+(10+i))})).size") >= 8, ev("Array.from({length:10},function(_,i){return hcpName('H1000'+(10+i))}).join(',')"));
+  check('hcpName of nothing is empty', ev("hcpName(null)+'|'+hcpName(undefined)") == '|', ev("hcpName(null)+'|'+hcpName(undefined)"));
+  check('matchesHcp matches by ID, by name (any case, partial) and rejects other terms; an empty term matches all', ev("matchesHcp({hcp_id:'H100004'},'H1000')") == 1 && ev("matchesHcp({hcp_id:'H100004'},'100004')") == 1 && ev("matchesHcp({hcp_id:'H100004'},hcpName('H100004').toUpperCase())") == 1 && ev("matchesHcp({hcp_id:'H100004'},hcpName('H100004').split(' ')[1].slice(0,3).toUpperCase())") == 1 && ev("matchesHcp({hcp_id:'H100004'},'ZZZQQQ')") == 0 && ev("matchesHcp({hcp_id:'H100004'},'')") == 1);
+  check('the HCP cell shows the name as its main text with the real ID in a small', q('#wkBody .rw .id').indexOf(nm1) >= 0 && q('#wkBody .rw .id').indexOf('H100001') >= 0 && q('#wkBody .rw .id small') == 'H100001' && ev("document.querySelector('#wkBody .rw .id').textContent.indexOf('" + nm1 + "')") < ev("document.querySelector('#wkBody .rw .id').textContent.indexOf('H100001')"), q('#wkBody .id'));
+  check('every listed row shows a name and an ID small in its HCP cell', ev("Array.from(document.querySelectorAll('#wkBody .rw .id')).every(function(c){var s=c.querySelector('small');return s&&/^H\\d{6}$/.test(s.textContent.trim())&&c.textContent.indexOf(hcpName(s.textContent.trim()))>=0})") == 1);
+  check('the Find HCP box asks for a name or ID', q('#findHcp', 'placeholder') == 'HCP name or ID', q('#findHcp', 'placeholder'));
+  findHcpBy(nm4.toLowerCase());
+  check('searching a full name (lower case) finds that HCP only', rowsWith('H100004') == 1 && count('#wkBody .rw') >= 1 && count('#wkBody .rw') < 3 && ev("Array.from(document.querySelectorAll('#wkBody .rw .id')).every(function(c){return c.textContent.toLowerCase().indexOf('" + nm4.toLowerCase() + "')>=0})") == 1, count('#wkBody .rw'));
+  findHcpBy(nm4.split(' ')[1].slice(0, 4).toUpperCase());
+  check('searching part of a last name (upper case) finds the HCP', rowsWith('H100004') == 1, count('#wkBody .rw'));
+  findHcpBy(nm4.split(' ')[0].slice(0, 3));
+  check('searching the start of a first name finds the HCP', rowsWith('H100004') == 1, count('#wkBody .rw'));
+  findHcpBy('H100004');
+  check('searching by ID still finds the HCP, and only that one', rowsWith('H100004') == 1 && count('#wkBody .rw') == 1, count('#wkBody .rw'));
+  findHcpBy('h100004');
+  check('the ID search is case-insensitive', rowsWith('H100004') == 1 && count('#wkBody .rw') == 1, count('#wkBody .rw'));
+  findHcpBy('ZZZQQQ');
+  check('a term that matches no name or ID finds no rows', count('#wkBody .rw') == 0, count('#wkBody .rw'));
+  findHcpBy('');
+  check('clearing the search brings the list back', count('#wkBody .rw') === 3 && rowsWith('H100001') == 1, count('#wkBody .rw'));
   ev("document.querySelector('#wkBody button[aria-expanded]').click()",0.3);
   check('approved message, history and details are accessible',count('.wk-ex .ra-cell')===8&&count('.wk-ex .ra-months tbody tr')===3&&q('.wk-ex h4')==='Approved message'&&count('.wk-ex details')===1);
+  check('expanding a row loads its contact history with the real ID, not the name', ev("window.__spy.some(function(x){return x.u.indexOf('/api/contact-activity?hcp=H100001')>=0})") == 1, ev('JSON.stringify(window.__spy)'));
   ev("document.querySelectorAll('#wkChips button')[1].click()",0.2);
   check('all channels have interactive specialty bars',count('#wkBody .rw')===5&&count('.specialty-bar button')>1);
   ev("document.querySelector('#dashboard button').click()",0.2);
@@ -177,9 +207,11 @@ function run(argv){
   ev("document.querySelector('#filters button').click();document.querySelector('#period button[value=day]').click()",0.2);
   ev("document.querySelector('#wkBody h4 + button').click()",0.3);
   check('a suggestion becomes a dated plan',count('#wkBody .rw')===2);
+  check('the plan request carries the real HCP ID, not the name', ev("window.__spy.filter(function(x){return x.u=='/api/plan'}).every(function(x){return /^\\{\"hcp_id\":\"H\\d{6}\"/.test(x.b)})") == 1 && ev("window.__spy.filter(function(x){return x.u=='/api/plan'}).length") >= 1, ev('JSON.stringify(window.__spy.filter(function(x){return x.u=="/api/plan"}))'));
   ev("document.querySelector('#period button[value=week]').click()",0.2);
   ev("document.querySelector('#wkBody input[type=checkbox]').click()",0.2);
   check('save feedback has Undo',count('#wkBody .row-undo')===1);
+  check('the mark-done request carries the real HCP ID, not the name', ev('window.__doneLog.length') >= 1 && ev("window.__doneLog.every(function(b){return /^H\\d{6}$/.test(b.hcp_id)})") == 1, ev('JSON.stringify(window.__doneLog)'));
   ev("document.querySelector('#wkBody .row-undo').click()",0.2);
   check('Undo restores done state',ev("document.querySelector('#wkBody input[type=checkbox]').checked")===true);
   ev("document.querySelector('#vwAsk').click()", 0.4);
