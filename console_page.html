@@ -399,9 +399,9 @@ function wkRender(){
  const showPlan=['all','call'].includes(WK.channel);
  ;['Status','Rank','HCP','Channel','Specialty','Rep','What to know',...(showPlan?['Planned']:[]),'Details'].forEach(v=>head.append(el('th','',v)));const tb=t.createTBody();
  filtered.slice(0,WK.limit).forEach(r=>{const tr=tb.insertRow();tr.className='rw';const status=tr.insertCell();status.className='ck';
- if(r.final_channel==='call'&&r.is_current){const cb=el('input');cb.type='checkbox';cb.checked=!!r.completed;cb.setAttribute('aria-label','Mark '+r.hcp_id+' done');cb.onchange=()=>{cb.disabled=true;updateCall(r,cb.checked,recordingDay())};status.append(cb);if(WK.undo?.key===keyOf(r))status.append(undoButton(r))}
+ if(r.final_channel==='call'&&r.is_current){const cb=el('input');cb.type='checkbox';cb.checked=!!r.completed;cb.setAttribute('aria-label','Mark '+hcpName(r.hcp_id)+' done');cb.onchange=()=>{cb.disabled=true;updateCall(r,cb.checked,recordingDay())};status.append(cb);if(WK.undo?.key===keyOf(r))status.append(undoButton(r))}
  else status.textContent=r.completed?'Completed':r.final_channel&&!r.is_current?'Earlier this month':!r.final_channel?'Earlier plan':r.final_channel==='email'?'Marketing Cloud':'Agency';
- tr.append(el('td','num',r.priority_rank||'-'));const id=tr.insertCell();id.className='id';id.textContent=r.hcp_id;
+ tr.append(el('td','num',r.priority_rank||'-'));const id=tr.insertCell();id.className='id';id.append(hcpName(r.hcp_id),el('small','',r.hcp_id));
  const history=historyByHcp.get(r.hcp_id);
  if(history){
  if(r.completed)status.append(el('small','plan-date','Call logged '+raDay(r.completed)));
@@ -417,7 +417,7 @@ function wkRender(){
  }
  for(const v of [r.final_channel||'call (historical)',r.specialty||'Unspecified',r.rep,context,...(showPlan?[r.planned||'—']:[])])tr.append(el('td','',v));
  const toggle=button(WK.open.has(keyOf(r))?'\u25be':'\u25b8',()=>{const k=keyOf(r);if(WK.open.has(k))WK.open.delete(k);else WK.open.add(k);wkRender()});
- toggle.setAttribute('aria-label','Details for '+r.hcp_id);toggle.setAttribute('aria-expanded',String(WK.open.has(keyOf(r))));tr.insertCell().append(toggle);
+ toggle.setAttribute('aria-label','Details for '+hcpName(r.hcp_id));toggle.setAttribute('aria-expanded',String(WK.open.has(keyOf(r))));tr.insertCell().append(toggle);
  tr.onclick=ev=>{if(!ev.target.closest('input,button'))toggle.click()};
  if(WK.open.has(keyOf(r))){const cell=tb.insertRow().insertCell();cell.colSpan=showPlan?9:8;const box=el('div','wk-ex');detail(r,box,history);cell.append(box)}});
  if(filtered.length)body.append(t);
@@ -427,10 +427,10 @@ function wkRender(){
  else if(WK.period==='day'&&!rows.length)empty='No calls planned or completed for this day.';
  body.append(el('p','mute',empty))}
  const last=WK.undo&&WK.rows.find(r=>keyOf(r)===WK.undo.key);
- if(last&&WK.channel==='call'&&!filtered.slice(0,WK.limit).includes(last)){const notice=el('p','',last.hcp_id+(last.completed?' marked done.':' reopened.'));notice.append(undoButton(last));body.append(notice)}
+ if(last&&WK.channel==='call'&&!filtered.slice(0,WK.limit).includes(last)){const notice=el('p','',hcpName(last.hcp_id)+(last.completed?' marked done.':' reopened.'));notice.append(undoButton(last));body.append(notice)}
  if(filtered.length>WK.limit)body.append(button('Show more',()=>{WK.limit+=25;wkRender()}));
- if(WK.period==='day'&&selectedEdition()===currentEdition()&&['call','all'].includes(WK.channel)){const suggestions=$('#callStatus').value==='done'?[]:WK.rows.filter(r=>r.is_current&&r.final_channel==='call'&&!r.planned&&!r.completed&&!matchesDate(r.reopened_day)&&r.hcp_id.includes($('#findHcp').value.trim().toUpperCase())).slice(0,3);
- if(suggestions.length){body.append(el('h4','','Suggested from the weekly list'));suggestions.forEach(r=>body.append(button('Plan '+r.hcp_id+' for '+day,()=>schedule(r,day))))}}
+ if(WK.period==='day'&&selectedEdition()===currentEdition()&&['call','all'].includes(WK.channel)){const suggestions=$('#callStatus').value==='done'?[]:WK.rows.filter(r=>r.is_current&&r.final_channel==='call'&&!r.planned&&!r.completed&&!matchesDate(r.reopened_day)&&matchesHcp(r,$('#findHcp').value.trim().toUpperCase())).slice(0,3);
+ if(suggestions.length){body.append(el('h4','','Suggested from the weekly list'));suggestions.forEach(r=>body.append(button('Plan '+hcpName(r.hcp_id)+' for '+day,()=>schedule(r,day))))}}
  $('#wkNote').textContent='Showing '+Math.min(WK.limit,filtered.length)+' of '+filtered.length+(groups?' HCPs.':' contacts.');
 }
 async function loadWeek(quiet=false){const serial=++WK.serial;try{const data=await api('/api/call-plan?rep='+encodeURIComponent(WK.rep));if(serial!==WK.serial)return;
