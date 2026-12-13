@@ -2,8 +2,8 @@
 clock, so the fast ones are never held back by prescription results, which arrive later.
 
   - the weekly list and its contact limits use each HCP's newest week of contacts, whether or not its results are in
-  - retraining (Gate 1) counts only weeks whose prescription results have arrived
-  - every model fit (first training, retrain, drift check) skips rows whose results have not arrived
+  - Gate 1 evaluates performance only on weeks whose prescription results have arrived
+  - every model fit (first training, retrain, performance evaluation) skips rows whose results have not arrived
   - email opens and site visits follow their own latest month, not a fixed year
 
 Offline (BigQuery stubbed; the fake applies the same "results arrived" filter the SQL asks for).
@@ -14,6 +14,7 @@ import pandas as pd
 import common
 import data_dates as dd
 import layer2
+import performance
 import workflow
 PASSES, FAILS = 0, []
 OUTCOME_KNOWN = "nbrx_2w IS NOT NULL"
@@ -61,11 +62,20 @@ def main():
     check("the latest outcome week is the last week WITH results, not the last week of contacts",
           st["latest_outcome_week"] == "2026-06-22", st)
     check("only weeks with results count as new for retraining", st["new_outcome_weeks"] == 1, st)
-    g = workflow.gate1(st)
-    check("a week of contacts without results does not trigger a retrain", g["decision"] == "HOLD", g)
-    g2 = workflow.gate1({**st, "new_outcome_weeks": 2, "latest_outcome_week": "2026-06-29"})
-    check("once 2 weeks of results arrive, it retrains through the last week with results",
-          g2["decision"] == "RETRAIN" and g2["next_version"].endswith("-thru-2026-06-29"), g2)
+    # a week of contacts without results never reaches the evaluation: one week of results is no complete window
+    saved_fit, saved_sim = workflow.base.fit_tlearner, workflow.active_simulation
+    workflow.base.fit_tlearner = lambda df: (_ for _ in ()).throw(AssertionError("no model is fitted for an incomplete window"))
+    workflow.active_simulation = lambda: None
+    try:
+        perf = workflow.evaluate_performance(st, df=TOUCH_LOG[TOUCH_LOG.nbrx_2w.notna()].assign(action="call"))
+    finally:
+        workflow.base.fit_tlearner, workflow.active_simulation = saved_fit, saved_sim
+    g = workflow.gate1(st, perf)
+    check("a week of contacts without results does not trigger a retrain", g["decision"] == "WAIT" and g["next_version"] is None, g)
+    window = performance.classify_window(["2026-06-22", "2026-06-29"], {"n_rows": 900, "selected_contacts": 270, "n_treated": 60,
+                                                                         "n_control": 60, "predicted_uplift": 1.0, "realized_uplift": 0.2})
+    g2 = workflow.gate1({**st, "latest_outcome_week": "2026-06-29"}, performance.decide([window, {**window, "window_end": "2026-07-13"}], "2026-06-15"))
+    check("a performance retrain goes through the last week with results", g2["decision"] == "RETRAIN" and g2["next_version"] == "v4-thru-2026-06-29", g2)
 
     # ---- the weekly list moves with contacts, not with results
     check("the list's contact history reads the newest week, with no wait for results",
@@ -80,16 +90,17 @@ def main():
     def fake_df(sql):
         captured.append(sql)
         return pd.DataFrame(columns=["hcp_id", "week", "action", "nbrx_2w"])
-    saved_df, saved_fit = common.bq_df, workflow.base.score_and_write
-    common.bq_df = fake_df
+    saved = common.bq_df, common.bq_query, workflow.base.score_and_write
+    common.bq_df, common.bq_query = fake_df, lambda sql: []        # no simulation is active
     workflow.base.score_and_write = lambda df, version, write_files=False: pd.DataFrame({"recommended_channel": []})
     try:
         workflow.retrain("2026-06-22", "v4-thru-2026-06-22")
-        workflow.drift_check("2026-06-15")
+        evaluated = workflow.evaluate_performance({"model_cutoff": "2026-06-15", "latest_outcome_week": "2026-06-22"})
     finally:
-        common.bq_df, workflow.base.score_and_write = saved_df, saved_fit
+        common.bq_df, common.bq_query, workflow.base.score_and_write = saved
     check("retrain reads only rows with results", len(captured) == 2 and has_outcome_filter(captured[0]), captured[:1])
-    check("the drift check reads only rows with results", len(captured) == 2 and has_outcome_filter(captured[1]), captured[1:])
+    check("the performance evaluation reads only rows with results", len(captured) == 2 and has_outcome_filter(captured[1]), captured[1:])
+    check("...and with no unseen outcomes it waits instead of failing", evaluated["decision"] == "WAIT" and evaluated["error"] is None, evaluated)
     first_fit = open("03_baseline_uplift.py").read().split("def main", 1)[1].split("bq_csv(", 1)[1].split("\n", 1)[0]
     check("the first training run reads only rows with results", "OUTCOME_KNOWN" in first_fit, first_fit)
     check("one shared definition of 'results arrived'", getattr(workflow.base, "OUTCOME_KNOWN", None) == OUTCOME_KNOWN)
@@ -106,8 +117,8 @@ def main():
             if "OUTCOME_KNOWN" not in text[m.start():m.start() + 90]:
                 unfiltered.append((name, text[m.start():m.start() + 70]))
     check("every script that reads randomized training rows skips rows without results", not unfiltered, unfiltered)
-    check("...and the scan really finds the queries (03, 04, 06 and two in workflow)",
-          sum(len(re.findall(query, open(n).read())) for n in scripts) == 5)
+    check("...and the scan really finds the queries (03, 04, 06 and the one shared by retrain and the evaluation in workflow)",
+          sum(len(re.findall(query, open(n).read())) for n in scripts) == 4)
 
     # ---- email opens and site visits follow their own latest month
     eng = layer2.INPUT_QUERIES["eng"]

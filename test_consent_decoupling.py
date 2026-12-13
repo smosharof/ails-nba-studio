@@ -63,31 +63,34 @@ class Layer1ConsentTests(unittest.TestCase):
         pd.testing.assert_frame_equal(load.call_args.args[0], rec)
         self.assertEqual(load.call_args.args[1], "recommendations")
 
-    def _drift(self, consent):
-        df = pd.DataFrame({"hcp_id": ["H1001"] * 501,
-                           "week": ["2026-06-01"] + ["2026-06-08"] * 500,
-                           "action": ["email"] * 501, "nbrx_2w": [1.0] * 501})
-        up = pd.DataFrame({"uplift_call": np.full(500, 0.1), "uplift_email": np.full(500, 0.8),
-                           "uplift_digital": np.full(500, 0.2)})
+    def _evaluate(self, consent):
+        """The performance evaluation of a model trained through 2026-06-01 on one two-week window of 500 rows."""
+        n = 500
+        df = pd.DataFrame({"hcp_id": ["H1001"] * (n + 1), "week": ["2026-06-01"] + ["2026-06-08"] * (n // 2) + ["2026-06-15"] * (n // 2),
+                           "action": ["email"] + ["email", "none"] * (n // 2), "nbrx_2w": [1.0] + [1.0, 0.0] * (n // 2)})
+        up = lambda models, enc, rows: pd.DataFrame({"uplift_call": np.full(len(rows), 0.1), "uplift_email": np.full(len(rows), 0.8),  # noqa: E731
+                                                     "uplift_digital": np.full(len(rows), 0.2)})
         with patch.object(workflow.common, "bq_df", return_value=df) as query, \
+                patch.object(workflow, "active_simulation", return_value=None), \
                 patch.object(base, "fit_tlearner", return_value=({}, None)), \
-                patch.object(base, "predict_uplift", return_value=up), \
-                patch.object(base, "live_consent", return_value=np.full(500, consent)):
-            return workflow.drift_check("2026-06-01"), query
+                patch.object(base, "predict_uplift", side_effect=up), \
+                patch.object(base, "live_consent", side_effect=lambda ids: np.full(len(ids), consent)):
+            perf = workflow.evaluate_performance({"model_cutoff": "2026-06-01", "latest_outcome_week": "2026-06-15"})
+        return perf["windows"][0], query
 
-    def test_drift_check_scores_email_for_consenting_hcps(self) -> None:
-        result, query = self._drift(1)
+    def test_evaluation_scores_email_for_consenting_hcps(self) -> None:
+        window, query = self._evaluate(1)
         self.assertNotIn("email_consent", query.call_args.args[0])
-        self.assertEqual(result["n_new_rows"], 500)
-        self.assertEqual(result["selected_contacts"], 150)
-        self.assertEqual(result["predicted_uplift_per_contact"], 0.8)
-        self.assertEqual(result["realized_uplift_per_contact"], 4.0)
+        self.assertEqual(window["n_rows"], 500)
+        self.assertEqual(window["selected_contacts"], 150)
+        self.assertAlmostEqual(window["predicted_uplift"], 0.8)
+        self.assertAlmostEqual(window["realized_uplift"], 2.0)
 
-    def test_drift_check_applies_the_consent_rule_like_layer2(self) -> None:
+    def test_evaluation_applies_the_consent_rule_like_layer2(self) -> None:
         # Nobody consents: the policy Layer 2 would execute never emails, so the next-best channel (digital, 0.2) is judged.
-        result, _ = self._drift(0)
-        self.assertEqual(result["predicted_uplift_per_contact"], 0.2)
-        self.assertEqual(result["realized_uplift_per_contact"], 0.0)
+        window, _ = self._evaluate(0)
+        self.assertAlmostEqual(window["predicted_uplift"], 0.2)
+        self.assertEqual(window["realized_uplift"], 0.0)
 
 
 class ConsentRuleInEvaluationTests(unittest.TestCase):

@@ -58,7 +58,7 @@ deploy_agent1() {
   # Redeploy only. The IAM bindings and the weekly schedule are created once by agent1-setup (owner), because changing IAM
   # needs rights the scoped teammate roles deliberately do not have, and a routine redeploy should not need them.
   local d="$STAGE_ROOT/agent1"; rm -rf "$d"; mkdir -p "$d/outputs"
-  cp "$HERE"/{common.py,compliance.py,layer2.py,explain.py,data_dates.py,workflow.py,03_baseline_uplift.py,02_build_features.sql,agent1.py} "$d/"
+  cp "$HERE"/{common.py,compliance.py,layer2.py,explain.py,data_dates.py,performance.py,workflow.py,03_baseline_uplift.py,02_build_features.sql,agent1.py} "$d/"
   [ -f "$HERE/outputs/public_reference.json" ] && cp "$HERE/outputs/public_reference.json" "$d/outputs/"
   cat > "$d/Dockerfile" <<'EOF'
 FROM python:3.12-slim
@@ -110,7 +110,7 @@ deploy_console_public() {
   local secrets; secrets="$(login_secrets)" || exit 1
   smoke_gate
   local d="$STAGE_ROOT/console"; rm -rf "$d"; mkdir -p "$d/outputs"
-  cp "$HERE"/{common.py,compliance.py,layer2.py,explain.py,workflow.py,consent.py,demo.py,fieldview.py,console.py,console_page.html,agent2.py,answer_check.py,data_dates.py,recent_activity.py,sqltool.py,webauth.py,03_baseline_uplift.py,02_build_features.sql} "$d/"
+  cp "$HERE"/{common.py,compliance.py,layer2.py,explain.py,workflow.py,consent.py,demo.py,fieldview.py,console.py,console_page.html,agent2.py,answer_check.py,data_dates.py,performance.py,recent_activity.py,sqltool.py,webauth.py,03_baseline_uplift.py,02_build_features.sql} "$d/"
   [ -f "$HERE/outputs/public_reference.json" ] && cp "$HERE/outputs/public_reference.json" "$d/outputs/"
   [ -f "$HERE/outputs/evaluation.json" ] && cp "$HERE/outputs/evaluation.json" "$d/outputs/"
   cat > "$d/Dockerfile" <<'DOCKER'

@@ -4,9 +4,12 @@
 The sequence and every decision are deterministic, so what will happen is known in advance:
 
   1. refresh   rebuild features from the raw tables (picks up changed source data)
-  2. freshness compare the model's training cutoff with the latest outcome week
-               GATE 1: >= MIN_NEW_WEEKS new outcome weeks -> RETRAIN, otherwise HOLD
-  3. layer 1   (only if RETRAIN) test the old model on the unseen weeks, then retrain
+  2. layer1_eval  evaluate the current model on the randomized outcomes it has not seen (performance.py): realized vs
+               predicted uplift in consecutive two-week windows after the model's cutoff
+  3. freshness GATE 1: WAIT / HOLD (keep the model), RETRAIN (realized uplift below half of predicted in two consecutive
+               windows) or ATTENTION (the evaluation failed or the evidence is invalid: never retrains)
+     layer 1   (only if RETRAIN) retrain on all the randomized outcomes; in manual mode the evidence is re-checked after
+               the pause and a changed result is reported instead of retraining on stale evidence
   4. layer 2 gate
                GATE 2: run Layer 2 in memory (dry run) and diff it against what is published.
                Anything would change -> RUN, nothing would change -> SKIP
@@ -20,8 +23,15 @@ the closing report, flagging concerns. If it is unavailable the deterministic re
 Two modes: 'auto' (scheduled job) and 'stepper' (GUI: pauses at the gates so you can inject demo data,
 re-check the gate, and continue).  Every step is also written to nba.run_log.
 
+The Gate 1 threshold (50%, two windows) is a provisional demo setting, not a validated monitoring rule, and the evaluation
+is an estimate for a simplified policy. There is no challenger promotion gate. Performance can be shown as simulated
+(demo.simulate_performance): the evaluation then runs on a transformed in-memory copy of the outcomes, while a retrain
+always uses the real data.
+
 CLI:  python3 -I workflow.py run [--no-narrate]
 """
+from __future__ import annotations
+
 import importlib.util
 import json
 import re
@@ -30,18 +40,21 @@ import threading
 import time
 import uuid
 from pathlib import Path
+from typing import Optional
+
+import pandas as pd
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import common  # noqa: E402
 import layer2  # noqa: E402
+import performance  # noqa: E402
 
 _spec = importlib.util.spec_from_file_location("base", HERE / "03_baseline_uplift.py")
 base = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(base)
 
 AGENT = "agent1-workflow"
-MIN_NEW_WEEKS = 2                       # Gate 1 rule
 ORIGINAL_MAX_WEEK = "2026-06-29"        # last week of the original course data
 BASELINE_VERSION = "v3-thru-2026-06-29"  # the production model version the demo resets to (v3: consent is no longer a model input)
 WAIT_TIMEOUT_S = 20 * 60                # a paused run is abandoned after this long
@@ -179,68 +192,82 @@ def refresh_features():
     return {"statements_run": len(stmts)}
 
 
+# ------------------------------------------------------------------------------------ Layer 1 evaluation
+def load_outcomes(through_week: Optional[str] = None) -> pd.DataFrame:
+    """Randomized rows whose outcome has arrived (the only rows a model may learn from or be judged on), oldest first."""
+    cols = ", ".join(["hcp_id", "week", "action", "nbrx_2w"] + base.CAT + base.NUM)
+    upto = f" AND week <= '{through_week}'" if through_week else ""
+    return common.bq_df(f"SELECT {cols} FROM nba.uplift_train WHERE is_randomized AND {base.OUTCOME_KNOWN}{upto} "
+                        "ORDER BY hcp_id, week").reset_index(drop=True)
+
+
+def active_simulation() -> Optional[str]:
+    """The demo-only performance scenario in force (the latest unreverted 'simulation' change), or None. Never raises."""
+    try:
+        rows = common.bq_query("SELECT detail FROM nba.demo_changes WHERE option = 'simulation' AND NOT reverted "
+                               "ORDER BY applied_at DESC LIMIT 1")
+        scenario = json.loads(rows[0]["detail"]).get("scenario") if rows else None
+        return scenario if scenario in performance.SCENARIOS else None
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _simulation_info(scenario: str) -> dict:
+    return {"scenario": scenario, "label": performance.SCENARIOS[scenario]["label"],
+            "note": "SIMULATED: this trigger evidence comes from a transformed in-memory copy of the outcomes; the stored "
+                    "outcomes are unchanged, and a retrain afterwards uses the real randomized data."}
+
+
+def _score_windows(df: pd.DataFrame, cutoff: str, windows: list[list[str]]) -> list[dict]:
+    """Train through the cutoff, then estimate predicted vs realized uplift on each complete window."""
+    week = df["week"].astype(str)
+    models, enc = base.fit_tlearner(df[week <= cutoff].reset_index(drop=True))
+    evidence = []
+    for weeks in windows:
+        rows = df[week.isin(weeks)].reset_index(drop=True)
+        est = performance.estimate_window(rows, base.predict_uplift(models, enc, rows), base.live_consent(rows["hcp_id"]),
+                                          prop=base.PROP, seed=base.SEED)
+        evidence.append(performance.classify_window(weeks, est))
+    return evidence
+
+
+def evaluate_performance(state: dict, df: Optional[pd.DataFrame] = None) -> dict:
+    """Decide WAIT / HOLD / RETRAIN / ATTENTION from how the current model did on the outcomes after its cutoff.
+
+    `df` (randomized, known-outcome rows) can be injected; otherwise it is read from BigQuery. Never raises and never
+    returns RETRAIN on an error: any failure is ATTENTION."""
+    cutoff, latest = state.get("model_cutoff"), state.get("latest_outcome_week")
+    if not cutoff:
+        return performance.decide([], None, latest_outcome_week=latest)
+    simulated = None
+    try:
+        scenario = active_simulation()
+        simulated = _simulation_info(scenario) if scenario else None
+        df = load_outcomes() if df is None else df
+        if scenario:
+            df = performance.simulate_outcomes(df, cutoff, scenario)      # a copy: the source rows are never changed
+        week = df["week"].astype(str)
+        complete, partial = performance.split_windows(sorted(week[week > cutoff].unique()))
+        windows = _score_windows(df, cutoff, complete) if complete else []
+        return performance.decide(windows, cutoff, partial_weeks=partial, latest_outcome_week=latest, simulated=simulated)
+    except Exception as e:  # noqa: BLE001
+        return performance.decide([], cutoff, latest_outcome_week=latest, error=str(e)[:300], simulated=simulated)
+
+
 # ---------------------------------------------------------------------------------------- Gate 1
-def gate1(state):
-    n, cut, latest = state["new_outcome_weeks"], state["model_cutoff"], state["latest_outcome_week"]
-    ver = state["layer1_model_version"] or ""
-    mv = re.match(r"v(\d+)-", ver)
-    next_version = f"v{int(mv.group(1)) + 1 if mv else 1}-thru-{latest}"
-    if cut is None:
-        return {"decision": "RETRAIN", "next_version": next_version,
-                "reason": "The current model version has no training cutoff, so it cannot be confirmed fresh; retraining."}
-    if n >= MIN_NEW_WEEKS:
-        return {"decision": "RETRAIN", "next_version": next_version,
-                "reason": (f"{n} new outcome weeks arrived after the model's training cutoff ({cut}). "
-                           f"The rule retrains at {MIN_NEW_WEEKS} or more, so the model will be retrained through {latest}.")}
-    if n == 1:
-        return {"decision": "HOLD", "next_version": None,
-                "reason": (f"Only 1 new outcome week since the cutoff ({cut}). The rule needs {MIN_NEW_WEEKS} or more, "
-                           f"so the model is kept as it is.")}
-    return {"decision": "HOLD", "next_version": None,
-            "reason": f"The model was trained through {cut} and the latest outcomes are for {latest}: nothing new, so no retrain."}
+def gate1(state: dict, perf: dict) -> dict:
+    """Gate 1 is the performance decision: only RETRAIN names a next model version."""
+    retrain_now = perf["decision"] == "RETRAIN"
+    latest = state["latest_outcome_week"]
+    mv = re.match(r"v(\d+)-", state.get("layer1_model_version") or "")
+    next_version = f"v{int(mv.group(1)) + 1 if mv else 1}-thru-{latest}" if retrain_now else None
+    reason = " ".join(filter(None, [perf["reason"], f"The model will be retrained through {latest}." if retrain_now else "",
+                                    performance.THRESHOLD_TEXT]))
+    return {"decision": perf["decision"], "next_version": next_version, "reason": reason, "performance": perf}
 
 
-# ------------------------------------------------------------------------------------ Layer 1 steps
-def drift_check(cutoff):
-    """Train through the cutoff, then score the randomized outcomes that arrived AFTER it."""
-    import numpy as np
-    cols = ", ".join(["hcp_id", "week", "action", "nbrx_2w"] + base.CAT + base.NUM)
-    df = common.bq_df(f"SELECT {cols} FROM nba.uplift_train WHERE is_randomized AND {base.OUTCOME_KNOWN} "
-                      f"ORDER BY hcp_id, week").reset_index(drop=True)
-    tr = df[df.week <= cutoff].reset_index(drop=True)
-    new = df[df.week > cutoff].reset_index(drop=True)
-    if len(new) < 500:
-        return {"error": "fewer than 500 new randomized rows after the cutoff", "n_new_rows": int(len(new))}
-    models, enc = base.fit_tlearner(tr)
-    up = base.predict_uplift(models, enc, new)
-    elig = up.copy()
-    elig.columns = base.CHANNELS
-    elig.loc[base.live_consent(new["hcp_id"]) == 0, "email"] = -np.inf     # judge the policy Layer 2 executes
-    ch, best = elig.idxmax(axis=1), elig.max(axis=1)
-    sel = (best.rank(ascending=False, method="first") / len(new) <= 0.30) & (best > 0)
-    y, act = new.nbrx_2w.values, new.action.values
-    real = (((act == ch.values) * y) - ((act == "none") * y)) / base.PROP
-    g = np.column_stack([sel.values, real * sel.values, best.values * sel.values])
-    keys, inv = np.unique(new.hcp_id.values, return_inverse=True)
-    S = np.zeros((len(keys), 3))
-    np.add.at(S, inv, g)
-    rng = np.random.default_rng(base.SEED)
-
-    def ratio(ix):
-        s = S[ix].sum(axis=0)
-        return s[1] / s[0], s[2] / s[0]
-    (r, p) = ratio(np.arange(len(S)))
-    ci = np.percentile([ratio(rng.integers(0, len(S), len(S)))[0] for _ in range(200)], [2.5, 97.5])
-    return {"trained_through": cutoff, "n_new_rows": int(len(new)), "selected_contacts": int(sel.sum()),
-            "predicted_uplift_per_contact": round(float(p), 3), "realized_uplift_per_contact": round(float(r), 3),
-            "realized_ci95": [round(float(ci[0]), 3), round(float(ci[1]), 3)],
-            "realized_over_predicted": round(float(r / p), 3) if p else None}
-
-
-def retrain(through_week, version):
-    cols = ", ".join(["hcp_id", "week", "action", "nbrx_2w"] + base.CAT + base.NUM)
-    df = common.bq_df(f"SELECT {cols} FROM nba.uplift_train WHERE is_randomized AND {base.OUTCOME_KNOWN} "
-                      f"AND week <= '{through_week}' ORDER BY hcp_id, week").reset_index(drop=True)
+def retrain(through_week: str, version: str) -> dict:
+    df = load_outcomes(through_week)
     rec = base.score_and_write(df, version, write_files=False)
     return {"model_version": version, "trained_through": through_week, "train_rows": int(len(df)),
             "layer1_mix": rec.recommended_channel.value_counts().to_dict()}
@@ -274,16 +301,28 @@ def gate2():
     return out, meta, {**d, "decision": decision, "reason": reason}
 
 
-def preview():
-    """What the next run WOULD do. Refreshes features (idempotent) and dry-runs both gates; publishes nothing."""
+def log_preview(perf: dict) -> None:
+    """Best-effort audit row for a preview's evidence and decision. Never raises."""
+    try:
+        common.log_run(f"preview-{uuid.uuid4().hex[:6]}", AGENT, "preview_gate1", perf["decision"], rationale=perf["reason"],
+                       inputs="preview", outputs=json.dumps(perf, default=str))
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def preview() -> dict:
+    """What the next run WOULD do. Refreshes features (idempotent), evaluates the model and dry-runs both gates; publishes
+    nothing. The evaluation trains a model, so this takes longer than a pure freshness check."""
     refresh_features()
     st = get_state()
-    g1 = gate1(st)
+    perf = evaluate_performance(st)
+    g1 = gate1(st, perf)
     out, meta, g2 = gate2()
     if g1["decision"] == "RETRAIN":
         g2 = {**g2, "decision": "RUN", "reason": "Layer 1 will be retrained first, so its scores change and Layer 2 will run "
               "on the new model. (The exact Layer 2 changes are known after Layer 1 runs.)"}
-    return {"state": st, "gate1": g1, "gate2": {k: v for k, v in g2.items()}}
+    log_preview(perf)
+    return {"state": st, "performance": perf, "gate1": g1, "gate2": {k: v for k, v in g2.items()}}
 
 
 # -------------------------------------------------------------------------------------------- verify
@@ -354,7 +393,7 @@ class Run:
         self.mode, self.narrate_on, self.echo = mode, narrate_on, echo
         self.status = "running"          # running | waiting | done | attention | failed | aborted
         self.steps, self.waiting = [], None
-        self.before = self.after = self.verify = self.report = self.error = None
+        self.before = self.after = self.verify = self.report = self.error = self.performance = None
         self.started, self.finished = time.time(), None
         self._cv, self._action = threading.Condition(), None
 
@@ -400,10 +439,15 @@ class Run:
         return {"id": self.id, "mode": self.mode, "status": self.status, "waiting": self.waiting, "error": self.error,
                 "steps": [{k: v for k, v in s.items() if k != "t0"} for s in self.steps],
                 "before": self.before, "after": self.after, "verify": self.verify, "report": self.report,
-                "elapsed": round((self.finished or time.time()) - self.started, 1)}
+                "performance": self.performance, "elapsed": round((self.finished or time.time()) - self.started, 1)}
 
 
-def _execute(run):
+def _gate_facts(state: dict, perf: dict, g1: dict) -> dict:
+    """Facts for a Gate 1 step: the freshness state, the full evidence and the decision, so the audit log keeps all of it."""
+    return {**state, **perf, "decision": g1["decision"], "next_version": g1["next_version"]}
+
+
+def _execute(run: Run) -> None:
     stepper = run.mode == "stepper"
     run.before = snapshot()
     common.log_run(run.id, AGENT, "start", run.mode, rationale="begin workflow", status="started")
@@ -412,33 +456,43 @@ def _execute(run):
     run.done(s, "done", "Rebuilt the feature tables from the raw data so any changed or newly added source rows are used.",
              refresh_features())
 
-    s = run.add("freshness", "Freshness check and Layer 1 gate")
     state = get_state()
-    g1 = gate1(state)
-    run.done(s, "done", g1["reason"], {**state, "decision": g1["decision"]})
+    s = run.add("layer1_eval", "Layer 1: evaluate the current model on the unseen outcomes")
+    perf = run.performance = evaluate_performance(state)
+    run.done(s, "attention" if perf["decision"] == "ATTENTION" else "done", perf["reason"], perf)
+
+    s = run.add("freshness", "Freshness check and Layer 1 gate")
+    g1 = gate1(state, perf)
+    run.done(s, "done", g1["reason"], _gate_facts(state, perf, g1))
     if stepper and run.wait("gate1", f"Gate 1 decided: {g1['decision']}. {g1['reason']} "
-                      + ("Continue to retrain the model?" if g1["decision"] == "RETRAIN" else "Continue to the Layer 2 check?"),
-                      ["continue", "abort"]) == "abort":
+                      + ("Continue to re-check the evidence and retrain the model?" if g1["decision"] == "RETRAIN"
+                         else "Continue to the Layer 2 check?"), ["continue", "abort"]) == "abort":
         run.status = "aborted"
         return
 
-    if g1["decision"] == "RETRAIN":
-        s = run.add("layer1_drift", "Layer 1: test the current model on the unseen weeks")
-        d = drift_check(state["model_cutoff"]) if state["model_cutoff"] else {"error": "no cutoff"}
-        if "realized_uplift_per_contact" in d:
-            rsn = (f"The current model predicted +{d['predicted_uplift_per_contact']} NBRx per contact on the "
-                   f"{d['n_new_rows']:,} unseen rows; the realized lift was {d['realized_uplift_per_contact']:+} "
-                   f"(95% CI {d['realized_ci95'][0]} to {d['realized_ci95'][1]}).")
+    retrain_now, skipped = g1["decision"] == "RETRAIN", "Not retrained. " + g1["reason"]
+    if retrain_now and stepper:       # the world may have changed while the run was paused: never act on stale evidence
+        s = run.add("gate1_recheck", "Gate 1: re-check the evidence before retraining")
+        state2 = get_state()
+        perf2 = evaluate_performance(state2)
+        retrain_now = perf2["decision"] == "RETRAIN" and perf2["evidence_id"] == perf["evidence_id"]
+        if retrain_now:
+            run.done(s, "done", "The evidence is unchanged since the pause, so the retrain goes ahead.", _gate_facts(state2, perf2, g1))
         else:
-            rsn = f"The drift check could not run: {d.get('error')}."
-        run.done(s, "done", rsn, d)
+            state, perf, run.performance = state2, perf2, perf2
+            g1 = gate1(state2, perf2)
+            skipped = (f"Not retrained: the evidence changed while the run was paused. Gate 1 now decides {g1['decision']}. "
+                       f"{g1['reason']}")
+            run.done(s, "attention" if g1["decision"] == "ATTENTION" else "done", skipped, _gate_facts(state2, perf2, g1))
+
+    if retrain_now:
         s = run.add("layer1_retrain", "Layer 1: retrain and rescore")
         r = retrain(state["latest_outcome_week"], g1["next_version"])
         run.done(s, "done", f"Retrained on all randomized outcomes through {r['trained_through']} as {r['model_version']} "
                             f"({r['train_rows']:,} rows) and wrote nba.recommendations.", r)
     else:
         s = run.add("layer1", "Layer 1 model")
-        run.done(s, "skipped", "Not retrained. " + g1["reason"], {"decision": "HOLD"})
+        run.done(s, "skipped", skipped, {"decision": g1["decision"]})
 
     s = run.add("layer2_gate", "Layer 2 gate: would anything change?")
     out, meta, g2 = gate2()
@@ -470,7 +524,7 @@ def _execute(run):
     s = run.add("report", "Report")
     run.report = final_report(run)
     run.done(s, "done", "Run complete.", {})
-    run.status = "attention" if bad else "done"
+    run.status = "attention" if bad or run.performance["decision"] == "ATTENTION" else "done"
 
 
 def execute(run):
