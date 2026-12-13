@@ -19,7 +19,9 @@ function run(argv){
   // ---- Trainer
   check('status card shows the freshness state', q('#status .head').indexOf('Model up to date') >= 0, q('#status'));
   check('status card shows the published counts', q('#status').indexOf('1800') >= 0);
-  check('two demo option cards render with chips', count('#opts .opt') == 2 && count('#opts .opt .chip') >= 4, count('#opts .opt'));
+  check('three demo option cards render with chips', count('#opts .opt') == 3 && count('#opts .opt .chip') >= 6, count('#opts .opt'));
+  check('the Trainer page never says "demo" in its own text (the server-provided evidence may)', ev("document.querySelector('#tab-trainer').textContent.toLowerCase().indexOf('demo')") == -1, ev("document.querySelector('#tab-trainer').textContent.toLowerCase().indexOf('demo')"));
+  check('the Trainer no longer claims two new weeks cause a retrain', ev("document.querySelector('#tab-trainer').textContent.indexOf('new weeks of outcomes have arrived')") == -1 && count('#minWeeks') == 0);
   check('data table lists every table', count('.tblrow') == 8, count('.tblrow'));
   check('group tags: recommendations and views are green, everything else is blue', count('.tblrow .pill.ok') == 3 && count('.tblrow .pill.blue') == 5 && count('.tblrow .pill.warn') == 0 && count('.tblrow .pill.mu') == 0, count('.tblrow .pill.ok') + '/' + count('.tblrow .pill.blue'));
   check('the datasets description sentence is gone', ev("document.body.textContent.indexOf('Every table the pipeline reads')") == -1);
@@ -34,9 +36,18 @@ function run(argv){
   check('Browse Data has only Expand all (no Refresh), under the title line', count('#btnDs') == 0 && count('.dtools button') == 1 && count('#btnAll') == 1 && count('.tblrow') == 8);
   ev("document.querySelector('#btnPrev').click()", 0.8);
   check('Preview shows both gates', count('#prev .tile') == 2, q('#prev'));
+  check('Preview shows the Layer 1 decision pill and the evidence table with the caveat', q('#prev .tile:nth-child(1) .pill') == 'HOLD' && q('#prev .tile:nth-child(1) .pill', 'className').indexOf('ok') > 0 && count('#prev .perf tr') == 4 && q('#prev .perf').indexOf('1.034') >= 0 && q('#prev .perf').indexOf('Below threshold') >= 0 && q('#prev .perf').indexOf('Not enough data') >= 0 && q('#prev .perf').indexOf('2026-07-20') >= 0 && q('#prev .perf').indexOf('serialized champion') >= 0 && count('#prev .perf .sim') == 0, q('#prev'));
+  ev("window.__decision='RETRAIN';document.querySelector('#btnPrev').click()", 0.8);
+  check('a RETRAIN decision shows a warning pill', q('#prev .tile:nth-child(1) .pill') == 'RETRAIN' && q('#prev .tile:nth-child(1) .pill', 'className').indexOf('warn') > 0, q('#prev .tile:nth-child(1) .pill', 'className'));
+  ev("window.__decision='ATTENTION';document.querySelector('#btnPrev').click()", 0.8);
+  check('an ATTENTION decision shows a red pill', q('#prev .tile:nth-child(1) .pill') == 'ATTENTION' && q('#prev .tile:nth-child(1) .pill', 'className').indexOf('bad') > 0);
+  ev("window.__decision='WAIT';window.__sim=true;document.querySelector('#btnPrev').click()", 0.8);
+  check('WAIT is neutral, and simulated evidence carries a clear SIMULATED banner', q('#prev .tile:nth-child(1) .pill', 'className').indexOf('mu') > 0 && count('#prev .perf .sim') == 1 && q('#prev .perf .sim').indexOf('SIMULATED') == 0, q('#prev .perf'));
+  ev("window.__decision=null;window.__sim=false;document.querySelector('#btnPrev').click()", 0.8);
   ev("document.querySelector('#btnRun').click()", 2.6);
-  check('a run renders its timeline, verification, before/after and report', count('#trace .step') == 2 && q('#trace').indexOf('Verification') >= 0 && q('#trace').indexOf('all good') >= 0, q('#trace').slice(0, 80));
+  check('a run renders its timeline, verification, before/after and report', count('#trace .step') == 3 && q('#trace').indexOf('Verification') >= 0 && q('#trace').indexOf('all good') >= 0, q('#trace').slice(0, 80));
   check('the gate examples table renders', count('#trace table') >= 2);
+  check('the Layer 1 evaluation step shows its decision pill and the windows table', count('#trace .step:nth-child(2) .t .pill') == 1 && count('#trace .step:nth-child(2) .perf tr') == 4, q('#trace .step:nth-child(2)'));
   ev("(function(){var c=document.querySelector('#opts .opt .chip:last-of-type');if(c)c.click();return 1})()");
   check('Trainer order: status, run, trace, data pipeline last', ev("(function(){var c=Array.from(document.querySelectorAll('#tab-trainer > .sect'));return c.map(function(x){return x.id||(x.querySelector('#trace')?'trace':(x.querySelector('#ds')?'data':'run'))}).join(',')})()") == 'status,run,trace,data');
   check('table rows have no lines between them; the column headings have no line either', ev("getComputedStyle(document.querySelector('.tblrow td')).borderBottomWidth") == '0px' && ev("getComputedStyle(document.querySelector('.dt th')).borderBottomWidth") == '0px');
@@ -49,14 +60,13 @@ function run(argv){
   ev("document.querySelector('input[value=stepper]').click()", 0.2);
   check('the Plain-English explanations checkbox is gone', count('#narr') == 0 && ev("document.body.textContent.indexOf('Plain-English')") == -1);
   check('Preview and Run are in one right-hand group beside the mode toggle', count('.runrow .runbtns button') == 2 && count('.runrow .modes') == 1);
-  check('the gates are explained under the options, with numbered gate icons and no word Gate', count('.runrow .gates p') == 2 && count('.gates svg.gico') == 2 && q('#minWeeks') == '2' && count('.gates b') == 0 && q('.gates p:nth-child(1) .gtxt').indexOf('Retrain:') == 0 && q('.gates p:nth-child(2) .gtxt').indexOf('Publish:') == 0 && ev("document.querySelector('.gates').textContent.indexOf('Gate')") == -1);
+  check('the gates are explained under the options, with numbered gate icons and no word Gate', count('.runrow .gates p') == 2 && count('.gates svg.gico') == 2 && q('#ruleRatio') == '50' && q('#ruleWindows') == '2' && q('#ruleWeeks') == '2' && q('#ruleRows') == '500' && q('.gates p:nth-child(1) .gtxt').indexOf('provisional') > 0 && q('.gates p:nth-child(1) .gtxt').indexOf('take longer') > 0 && count('.gates b') == 0 && q('.gates p:nth-child(1) .gtxt').indexOf('Retrain:') == 0 && q('.gates p:nth-child(2) .gtxt').indexOf('Publish:') == 0 && ev("document.querySelector('.gates').textContent.indexOf('Gate')") == -1);
   check('content sits at least 12px below each title line', ev("(function(){var ok=true;document.querySelectorAll('#tab-trainer > .sect').forEach(function(s){var t=s.querySelector('h2').parentNode===s?s.querySelector('h2'):s.querySelector('.sect__head');var n=t.nextElementSibling;ok=ok&&n.getBoundingClientRect().top-t.getBoundingClientRect().bottom>=12});return ok})()") == 1);
   check('the five facts sit on one row and Published contacts does not wrap', ev("(function(){var f=Array.from(document.querySelectorAll('#status .fact'));var t=f[0].getBoundingClientRect().top;return f.length==5&&f.every(function(x){return Math.abs(x.getBoundingClientRect().top-t)<2})&&document.querySelectorAll('#status .fact b')[3].getBoundingClientRect().height<26})()") == 1);
   check('facts are 13px values with 12px labels', ev("getComputedStyle(document.querySelector('#status .fact b')).fontSize") == '13px' && ev("getComputedStyle(document.querySelector('#status .fact span')).fontSize") == '12px');
   check('the options say Manual and Auto; the button says Preview', ev("Array.from(document.querySelectorAll('.mname')).map(function(s){return s.textContent}).join('|')") == 'Manual|Auto' && q('#btnPrev') == 'Preview');
   check('status headline matches body text (16px, normal weight)', ev("getComputedStyle(document.querySelector('#status .head')).fontSize") == '16px' && ev("getComputedStyle(document.querySelector('#status .head')).fontWeight") == '400');
   check('the Run button is named Run Trainer', q('#btnRun') == 'Run Trainer');
-  check('the Trainer page never says "demo" (except while an experiment is open in the panel)', ev("document.querySelector('#tab-trainer').textContent.toLowerCase().indexOf('demo')") == -1, ev("document.querySelector('#tab-trainer').textContent.toLowerCase().indexOf('demo')"));
   check('radio mode options, no pill toggle', count('.seg') == 0 && ev("getComputedStyle(document.querySelector('.mode input')).appearance") != 'none');
   check('section titles are larger', parseFloat(ev("getComputedStyle(document.querySelector('#status h2')).fontSize")) >= 21);
   check('status headline and explanation share one row', ev("(function(){var a=document.querySelector('#status .head').getBoundingClientRect(),b=document.querySelector('#status .statusline .mute').getBoundingClientRect();return Math.abs((a.top+a.bottom)/2-(b.top+b.bottom)/2)<8 && b.left>a.right-1})()") == 1);
@@ -70,8 +80,8 @@ function run(argv){
   check('Trainer and Recommender intros open with their audience; Admin has none', ev("document.querySelector('#tab-trainer .for').textContent.indexOf('For data scientists')") == 0 && ev("document.querySelector('#tab-recommender .for').textContent.indexOf('For field reps.')") == 0 && count('.aud') == 0);
   check('Admin is a link outside the tab row', count('.tabs #tabAdmin') == 0 && count('.tabs .tab-btn') == 2 && q('#tabAdmin','textContent').trim() == '' && q('#tabAdmin','title') == 'Admin' && q('#tabAdmin','ariaLabel') == 'Admin');
   ev("location.hash='#admin'", 0.4);
-  check('Admin tab shows the two demo cards', count('#tab-admin.active') == 1 && count('#tab-admin #demoCard #opts .opt') == 2 && count('.adminlink.active') == 1 && count('.tab-btn.active') == 0);
-  check('option cards sit side by side with Roman numerals', ev("getComputedStyle(document.querySelector('#opts')).gridTemplateColumns.split(' ').length") == 2 && ev("Array.from(document.querySelectorAll('#opts .opt h3')).map(function(h){return h.firstChild.textContent}).join('|')") == 'I. Option|II. Option');
+  check('Admin tab shows the three demo cards', count('#tab-admin.active') == 1 && count('#tab-admin #demoCard #opts .opt') == 3 && count('.adminlink.active') == 1 && count('.tab-btn.active') == 0);
+  check('option cards sit side by side with Roman numerals', ev("getComputedStyle(document.querySelector('#opts')).gridTemplateColumns.split(' ').length") == 2 && ev("Array.from(document.querySelectorAll('#opts .opt h3')).map(function(h){return h.firstChild.textContent}).join('|')") == 'I. Option|II. Option|III. Option');
   ev("document.querySelector('[data-tab=trainer]').click()", 0.3);
   ev("window.__demo=true;loadState()", 0.8);
   check('Trainer status shows the active demo change note with an Admin link', q('#status .demoNote').indexOf('Changes in progress: I') >= 0 && count('#status .demoNote a[target="nba-admin"]') == 1, q('#status .demoNote'));
@@ -126,10 +136,13 @@ function run(argv){
   ev("window.__stateFail=false;loadState()", 1.0);
   check('the card recovers when loading works again', count('#status .facts') == 1);
   ev("window.__optsFail=true;LASTFOCUS=0;window.dispatchEvent(new Event('focus'))", 1.0);
-  check('a failed options refresh on focus keeps the cards and shows no error', count('#opts .opt') == 2 && ev("document.querySelector('#injMsg').textContent.indexOf('Could not load options')") == -1);
+  check('a failed options refresh on focus keeps the cards and shows no error', count('#opts .opt') == 3 && ev("document.querySelector('#injMsg').textContent.indexOf('Could not load options')") == -1);
   ev("window.__optsFail=false", 0.1);
   // ---- recommendations status line
   check('current recommendations show their publish time', ev("document.querySelectorAll('#status .head')[1].textContent") == 'Recommendations current' && ev("document.querySelectorAll('#status .statusline .mute')[1].textContent.indexOf('2026-11-14 23:46:16')") >= 0);
+  ev("window.__newWeeks=3;loadState()", 1.0);
+  check('new outcome weeks no longer claim a retrain: the status says performance is measured', q('#status .head') == 'Model has 3 new outcome weeks' && q('#status .statusline .mute').indexOf('only if performance drops') > 0 && q('#status .statusline .mute').indexOf('at least 4 new weeks') > 0 && count('#status .dot.bad') == 0, q('#status .statusline'));
+  ev("window.__newWeeks=0;loadState()", 1.0);
   ev("window.__recsPending=true;loadState()", 1.0);
   check('pending changes show a warning line while the model line stays up to date', q('#status .head') == 'Model up to date' && ev("document.querySelectorAll('#status .head')[1].textContent") == 'Recommendations have pending changes' && count('#status .dot.warn') == 1 && ev("document.querySelectorAll('#status .statusline .mute')[1].textContent.indexOf('Preview shows what would change')") > 0);
   ev("window.__active='r3';loadState()", 1.8);
@@ -149,6 +162,9 @@ function run(argv){
   check('the one-line summary is shown too', q('#injMsg').indexOf('Layer 1 (model) unchanged') > 0, q('#injMsg'));
   ev("document.querySelectorAll('#opts .opt .btn')[1].click()", 1.8);
   check('applying the other scenario clears the comparison', count('#injPanel .cmpcol') == 0 && q('#injMsg').indexOf('Layer 1 was retrained') == 0, q('#injMsg'));
+  ev("document.querySelectorAll('#opts .opt .btn')[2].click()", 1.8);
+  check('Apply on the simulation sends the selected scenario, and the result is shown', ev('JSON.stringify(window.__injected[window.__injected.length-1])') == '{"option":"simulate","scenario":"degraded"}' && q('#injMsg').indexOf('Simulated model performance is on') == 0, q('#injMsg'));
+  check('the rewind card says what an unseen week count means, with no automatic retrain claim', q('#opts .opt:nth-child(2) .mute').indexOf('2 full windows') > 0 && q('#opts .opt:nth-child(2) .mute').indexOf('measured performance') > 0 && q('#opts .opt:nth-child(2) .mute').indexOf('at least 4 unseen weeks') > 0, q('#opts .opt:nth-child(2) .mute'));
   ev("window.__busy=\"'reset' is still running\";document.querySelector('#injMsg').textContent='';loadState()", 1.0);
   check('a window that did not start a task shows that one is running', q('#injMsg').indexOf('Working: reset is still running.') == 0, q('#injMsg'));
   ev("window.__busy=null;loadState()", 1.0);

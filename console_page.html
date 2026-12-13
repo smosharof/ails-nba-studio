@@ -90,6 +90,7 @@ table.ra-months{border-collapse:collapse;font-size:.8125rem;margin:2px 0 8px}tab
 .step .t{font-weight:500}.step .t small{font-weight:400;color:var(--mute)}.step .r{font-size:.875rem}.step .n{font-size:.8125rem;color:var(--mute);margin-top:4px;padding-left:10px;border-left:3px solid var(--accent-soft)}
 details{margin-top:6px;font-size:.8125rem}summary{cursor:pointer;color:var(--accent)}pre{white-space:pre-wrap;font:12px/1.5 var(--mono);background:var(--surface);padding:10px;border-radius:var(--r);overflow:auto;max-height:240px;margin-top:6px}
 .gate{border:1px solid var(--accent);background:color-mix(in srgb,var(--accent-soft) 45%,var(--bg));border-radius:var(--r);padding:12px 16px;margin:12px 0}
+.perf{margin-top:16px}.perf .sim{border:1px solid var(--bad);background:var(--badbg);border-radius:var(--r);padding:8px 12px;margin:0 0 8px;font-size:.8125rem}.perf p.mute{font-size:.8125rem;margin:6px 0 0}.perf td,.perf th{white-space:nowrap}.perf{overflow-x:auto}.step .perf{margin-top:8px}.step>div{min-width:0}
 table{border-collapse:collapse;width:100%;font-size:.8125rem;margin-top:8px}th,td{border-bottom:1px solid var(--border);padding:7px 10px;text-align:left}th{color:var(--mute);font-weight:500;font-size:.75rem;text-transform:uppercase;letter-spacing:.04em}
 .checks{list-style:none;margin-top:8px}.checks li{font-size:.875rem;padding:3px 0}.checks .y{color:var(--ok);font-weight:700}.checks .x{color:var(--bad);font-weight:700}
 /* chat */
@@ -121,7 +122,7 @@ table{border-collapse:collapse;width:100%;font-size:.8125rem;margin-top:8px}th,t
 <!-- ============================ WORKFLOW ============================ -->
 <section id="tab-trainer" class="tab active">
   <div class="hero"><h1>Trainer</h1>
-    <p><b class="for">For data scientists who own the weekly data refresh.</b> The Trainer agent keeps the recommendations current. Each week we record what was done for each HCP (a call, an email, a digital touch, or nothing) and then measure the outcome, the number of new prescriptions they wrote in the following two weeks. The Trainer checks whether the model has learned from the most recent weeks of those results, decides whether to retrain the model and whether to republish the recommendations, and shows its work. What it publishes is what field reps see in the <a href="#recommender">Recommender</a>.</p></div>
+    <p><b class="for">For data scientists who own the weekly data refresh.</b> The Trainer agent keeps the recommendations current. Each week we record what was done for each HCP (a call, an email, a digital touch, or nothing) and then measure the outcome, the number of new prescriptions they wrote in the following two weeks. The Trainer measures how the current model performs on the newest randomized results, decides whether to retrain the model and whether to republish the recommendations, and shows its work. What it publishes is what field reps see in the <a href="#recommender">Recommender</a>.</p></div>
   <div class="sect" id="status"><span class="mute"><span class="spin"></span>Loading status...</span></div>
 
   <div class="sect"><h2>Run Trainer</h2>
@@ -129,7 +130,7 @@ table{border-collapse:collapse;width:100%;font-size:.8125rem;margin-top:8px}th,t
       <div class="runleft"><div class="modes">
           <label class="mode"><input type="radio" name="mode" value="stepper" checked><span class="mname">Manual</span><span class="mdesc">stops at each gate</span></label>
           <label class="mode"><input type="radio" name="mode" value="auto"><span class="mname">Auto</span><span class="mdesc">runs as scheduled</span></label></div>
-        <div class="gates"><p><svg class="gico" viewBox="0 0 22 22" width="22" height="22" aria-hidden="true"><path d="M3.5 20V10a7.5 7.5 0 0 1 15 0v10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><text x="11" y="16" text-anchor="middle" font-size="9" fill="currentColor" font-family="inherit">1</text></svg><span class="gtxt">Retrain: Retrains the model only if at least <span id="minWeeks">2</span> new weeks of outcomes have arrived. Otherwise it keeps the current model.</span></p>
+        <div class="gates"><p><svg class="gico" viewBox="0 0 22 22" width="22" height="22" aria-hidden="true"><path d="M3.5 20V10a7.5 7.5 0 0 1 15 0v10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><text x="11" y="16" text-anchor="middle" font-size="9" fill="currentColor" font-family="inherit">1</text></svg><span class="gtxt">Retrain: Measures the current model on outcomes it has not seen and retrains only if realized uplift stays below <span id="ruleRatio">50</span>% of predicted in <span id="ruleWindows">2</span> consecutive <span id="ruleWeeks">2</span>-week windows (at least <span id="ruleRows">500</span> rows each). This threshold is provisional. Otherwise it keeps the current model. Preview runs this evaluation, so it can take longer.</span></p>
           <p><svg class="gico" viewBox="0 0 22 22" width="22" height="22" aria-hidden="true"><path d="M3.5 20V10a7.5 7.5 0 0 1 15 0v10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><text x="11" y="16" text-anchor="middle" font-size="9" fill="currentColor" font-family="inherit">2</text></svg><span class="gtxt">Publish: Tests the business rules without saving, compares the result with what is published, and publishes only if something changed.</span></p></div></div>
       <div class="runbtns"><button id="btnPrev" class="btn btn--secondary">Preview</button><button id="btnRun" class="btn btn--secondary btn--outline">Run Trainer</button></div></div>
     <div id="prev"></div><div id="runMsg" class="mute" style="margin-top:8px"></div></div>
@@ -196,8 +197,8 @@ table{border-collapse:collapse;width:100%;font-size:.8125rem;margin-top:8px}th,t
 <!-- ================================ ADMIN ================================ -->
 <section id="tab-admin" class="tab">
   <div class="hero"><a href="/#trainer" target="nba-trainer" class="backlink">&larr; Trainer</a><h1>Admin</h1>
-    <p>Prepare demo scenarios by making small, reversible changes to the source data, then run the <a href="#trainer">Trainer</a> to see how the workflow reacts. Only people who can change things see this tab. Reset restores production.</p></div>
-  <div class="sect" id="demoCard"><h2>Demo data</h2><p class="sub">Change the source data so a different part of the workflow triggers.</p>
+    <p>Prepare demo scenarios by making small, reversible changes (or by simulating the model's performance in memory), then run the <a href="#trainer">Trainer</a> to see how the workflow reacts. Only people who can change things see this tab. Reset restores production.</p></div>
+  <div class="sect" id="demoCard"><h2>Demo data</h2><p class="sub">Change the data, or simulate model performance, so a different part of the workflow triggers.</p>
     <div class="grid" id="opts"></div>
     <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:16px">
       <button id="btnReset" class="btn btn--danger btn--sm">Reset to production</button><span id="active" class="mute"></span></div>
@@ -207,7 +208,7 @@ table{border-collapse:collapse;width:100%;font-size:.8125rem;margin-top:8px}th,t
 </main>
 
 <script>
-const $=s=>document.querySelector(s);let RUN=null,POLL=null,OPTS=null,RUNLIVE=null,LASTWAIT='';const SEL={consent:null,rewind:4};
+const $=s=>document.querySelector(s);let RUN=null,POLL=null,OPTS=null,RUNLIVE=null,LASTWAIT='';const SEL={consent:null,rewind:4,simulate:'degraded'};let RULES={window_weeks:2,required_windows:2,min_window_rows:500,breach_ratio:0.5};
 const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
 async function api(path,body){const o=body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)};
  const r=await fetch(path,o);if(r.status===401){location='/login';return new Promise(()=>{})}
@@ -438,10 +439,9 @@ for(const b of $('#period').children)b.onclick=()=>{WK.period=b.value;WK.undo=nu
 for(const id of ['#planDate','#callStatus'])$(id).onchange=displayPlan;
 $('#findHcp').oninput=displayPlan;$('#edition').onchange=function(){$('#planDate').value=this.value;displayPlan()};
 /* ---- status ---- */
-async function loadState(quiet){try{const s=await api('/api/state');setOperator(s.operator);attachRun(s.active_run);$('#minWeeks').textContent=s.rules.min_new_weeks;{const bz=s.busy&&/still running/.test(s.busy)?s.busy.replace(/^'(\w+)' is still running$/,'$1 is still running'):null;const im=$('#injMsg');if(bz&&!im.textContent)say('#injMsg','Working: '+bz+'.');else if(!bz&&/^Working: /.test(im.textContent))say('#injMsg','')}if(location.hash==='#admin')showTab('admin');const st=s.state,p=s.published,n=st.new_outcome_weeks,min=s.rules.min_new_weeks;
+async function loadState(quiet){try{const s=await api('/api/state');setOperator(s.operator);attachRun(s.active_run);setRules(s.rules);{const bz=s.busy&&/still running/.test(s.busy)?s.busy.replace(/^'(\w+)' is still running$/,'$1 is still running'):null;const im=$('#injMsg');if(bz&&!im.textContent)say('#injMsg','Working: '+bz+'.');else if(!bz&&/^Working: /.test(im.textContent))say('#injMsg','')}if(location.hash==='#admin')showTab('admin');const st=s.state,p=s.published,n=st.new_outcome_weeks,need=RULES.window_weeks*RULES.required_windows;
  let cls='ok',head='Model up to date',sub='The model has seen the latest outcomes.';
- if(n>=min){cls='bad';head='Model stale: '+n+' new outcome weeks';sub='Gate 1 will retrain the model.'}
- else if(n===1){cls='warn';head='Model has 1 new outcome week';sub='Below the retrain rule of '+min+' weeks, so the model is kept.'}
+ if(n>=1){cls='warn';head='Model has '+n+' new outcome week'+(n===1?'':'s');sub='Preview measures how the model performs on them. It retrains only if performance drops (at least '+need+' new weeks are needed).'}
  if(RUNLIVE){[cls,head,sub]=runLine(RUNLIVE)}
  const c=$('#status');c.innerHTML='';c.append(el('h2','','Check Model Status'));const row=(k,hd,sb)=>{const r=el('div','status');r.append(el('span','dot '+k));const d=el('div','statusline');d.append(el('div','head',hd),el('div','mute',sb));r.append(d);return r};
  c.append(row(cls,head,sub));const rc=s.recs||{};if(!RUNLIVE&&rc.status==='pending')c.append(row('warn','Recommendations have pending changes','Source data changed after the last publish ('+rc.published_at+' UTC). Preview shows what would change.'));
@@ -454,17 +454,18 @@ async function loadState(quiet){try{const s=await api('/api/state');setOperator(
 /* ---- demo options (chips) ---- */
 function chipGroup(items,key,onPick){const g=el('div','chips');items.forEach(it=>{const c=el('button','chip'+(SEL[key]===it.value?' selected':''),it.label);c.type='button';
  c.onclick=()=>{SEL[key]=it.value;g.querySelectorAll('.chip').forEach(x=>x.classList.remove('selected'));c.classList.add('selected');if(onPick)onPick(it)};g.append(c)});return g}
-const ROMAN={consent:'I',rewind:'II'};const rom=k=>ROMAN[k]||k;
+const ROMAN={consent:'I',rewind:'II',simulate:'III',simulation:'III'};const rom=k=>ROMAN[k]||k;
 async function loadOpts(quiet){try{OPTS=await api('/api/options');const g=$('#opts');g.innerHTML='';
  const card=(k,o,chips,label,extra)=>{const c=el('div','opt');const h=el('h3','',o.title);h.append(el('span','pill blue',o.layer));c.append(h,el('p','',o.what),el('p','expect','Expect: '+o.expect),chips);if(extra)c.append(extra);
   const b=el('button','btn btn--secondary btn--outline btn--sm',label||'Apply');b.onclick=()=>inject(k,b);c.append(b);g.append(c)};
  const cand=a=>a.map(x=>({value:x.hcp_id,label:x.hcp_id+' · rank '+x.priority_rank+' · '+x.segment}));
  if(!SEL.consent||!OPTS.consent.candidates.some(x=>x.hcp_id===SEL.consent))SEL.consent=OPTS.consent.candidates[0]&&OPTS.consent.candidates[0].hcp_id;
  card('consent',OPTS.consent,chipGroup(cand(OPTS.consent.candidates),'consent'));
- const cut=el('p','mute');const upd=()=>{const x=OPTS.rewind.choices.find(y=>y.weeks_back===SEL.rewind);cut.textContent=x?'Model would be trained only through '+x.model_cutoff+'. Gate 1: '+x.gate1+'.':''};
- card('rewind',OPTS.rewind,chipGroup(OPTS.rewind.choices.map(x=>({value:x.weeks_back,label:x.weeks_back+' unseen wk · '+x.gate1})),'rewind',upd),'Apply (retrains, about 1 min)',cut);upd()}
+ const cut=el('p','mute');const plural=(k,w)=>k+' '+w+(k===1?'':'s');const upd=()=>{const x=OPTS.rewind.choices.find(y=>y.weeks_back===SEL.rewind);cut.textContent=x?'Model would be trained only through '+x.model_cutoff+': '+plural(x.new_outcome_weeks,'unseen week')+', '+plural(x.full_windows,'full window')+'. Gate 1 then decides from measured performance; a retrain needs at least '+RULES.window_weeks*RULES.required_windows+' unseen weeks.':''};
+ card('rewind',OPTS.rewind,chipGroup(OPTS.rewind.choices.map(x=>({value:x.weeks_back,label:x.weeks_back+' unseen wk'})),'rewind',upd),'Apply (retrains, about 1 min)',cut);upd();
+ if(OPTS.simulate){if(!OPTS.simulate.choices.some(x=>x.scenario===SEL.simulate))SEL.simulate=OPTS.simulate.choices[0].scenario;card('simulate',OPTS.simulate,chipGroup(OPTS.simulate.choices.map(x=>({value:x.scenario,label:x.label})),'simulate'))}}
  catch(e){if(quiet===true&&$('#opts .opt'))return;say('#injMsg','Could not load options: '+e.message,true)}}
-async function inject(k,btn){$('#injPanel').textContent='';const body={option:k};if(k==='consent')body.hcp_id=SEL.consent;if(k==='rewind')body.weeks_back=+SEL.rewind;
+async function inject(k,btn){$('#injPanel').textContent='';const body={option:k};if(k==='consent')body.hcp_id=SEL.consent;if(k==='rewind')body.weeks_back=+SEL.rewind;if(k==='simulate')body.scenario=SEL.simulate;
  btn.disabled=true;say('#injMsg','Applying...');try{const r=await api('/api/inject',body);if(r.task){await waitTask(r.task)}else{say('#injMsg',r.summary)}await loadState();loadData();$('#prev').innerHTML='';await loadOpts();tellOthers()}catch(e){say('#injMsg',e.message,true)}btn.disabled=false}
 function showCompare(r){const p=$('#injPanel');p.textContent='';if(!r||!r.layer1||!r.layer2)return;const a=r.layer1,b=r.layer2;
  const col=(t,sub,ls)=>{const c=el('div','cmpcol');c.append(el('h4','',t),el('p','cmpsub',sub));ls.forEach(x=>{if(x)c.append(el('p','',x))});return c};
@@ -476,11 +477,25 @@ async function waitTask(id){say('#injMsg','Working...');for(;;){const t=await ap
  if(t.status==='failed')throw new Error(t.error);if(t.step)say('#injMsg','Working: '+t.step+'...');await new Promise(r=>setTimeout(r,1000))}}
 $('#btnReset').onclick=async()=>{if(!confirm('Reset all demo changes and restore production?'))return;$('#injPanel').textContent='';const b=$('#btnReset');b.disabled=true;say('#injMsg','Resetting to production...');
  try{const r=await api('/api/reset',{});await waitTask(r.task);await loadState();loadData();await loadOpts();$('#prev').innerHTML='';tellOthers()}catch(e){say('#injMsg',e.message,true)}b.disabled=false};
+/* ---- performance evidence (decision pills, windows table, simulated banner) ---- */
+const DEC={WAIT:'mu',HOLD:'ok',RETRAIN:'warn',ATTENTION:'bad'};
+const fx=v=>v==null?'\u2014':(+v).toFixed(3);
+const WSTAT={insufficient:'Not enough data',invalid:'Invalid estimate'};
+function setRules(r){RULES=r;const m={ruleRatio:Math.round(r.breach_ratio*100),ruleWindows:r.required_windows,ruleWeeks:r.window_weeks,ruleRows:r.min_window_rows};for(const k in m)$('#'+k).textContent=m[k]}
+function perfPanel(p){const box=el('div','perf');
+ if(p.simulated){const b=el('div','sim');b.append(el('b','','SIMULATED'),document.createTextNode(' '+(p.simulated.note||'')));box.append(b)}
+ if(p.windows&&p.windows.length){const t=el('table'),hr=el('tr');['Window','Rows','Selected','Predicted','Realized (95% CI)','Realized / predicted','Result'].forEach(h=>hr.append(el('th','',h)));t.append(hr);
+  p.windows.forEach(w=>{const tr=el('tr');const res=w.status==='eligible'?(w.breach?'Below threshold':'Within threshold'):(WSTAT[w.status]||w.status);
+   [w.window_start+' to '+w.window_end,w.n_rows,w.selected_contacts,fx(w.predicted_uplift),fx(w.realized_uplift)+(w.realized_ci95?' ('+fx(w.realized_ci95[0])+' to '+fx(w.realized_ci95[1])+')':''),w.ratio==null?'\u2014':Math.round(w.ratio*100)+'%',res].forEach(v=>tr.append(el('td','',v)));t.append(tr)});box.append(t)}
+ else box.append(el('p','mute','No complete outcome window to evaluate yet.'));
+ if(p.partial_weeks&&p.partial_weeks.length)box.append(el('p','mute','Not evaluated yet (unfinished window): '+p.partial_weeks.join(', ')+'.'));
+ if(p.threshold)box.append(el('p','mute','Threshold (provisional): realized uplift below '+Math.round(p.threshold.breach_ratio*100)+'% of predicted in '+p.threshold.required_consecutive_windows+' consecutive '+p.threshold.window_weeks+'-week windows of at least '+p.threshold.min_window_rows+' rows.'));
+ if(p.caveat)box.append(el('p','mute',p.caveat));return box}
 /* ---- preview ---- */
-$('#btnPrev').onclick=async()=>{const b=$('#btnPrev');b.disabled=true;const p=$('#prev');p.innerHTML='<p class="mute" style="margin-top:16px"><span class="spin"></span>Dry-running both gates (nothing is published)...</p>';
+$('#btnPrev').onclick=async()=>{const b=$('#btnPrev');b.disabled=true;const p=$('#prev');p.innerHTML='<p class="mute" style="margin-top:16px"><span class="spin"></span>Evaluating the current model on the unseen outcomes and dry-running both gates (nothing is published). This trains a model, so it can take a minute...</p>';
  try{const r=await api('/api/preview',{});p.innerHTML='';const t=el('div','tiles');
-  const tile=(lbl,g)=>{const x=el('div','tile');const h=el('b','',lbl+'  ');h.append(el('span','pill '+(g.decision==='RUN'||g.decision==='RETRAIN'?'warn':'ok'),g.decision));x.append(h,el('p','',g.reason));return x};
-  t.append(tile('Layer 1',r.gate1),tile('Layer 2',r.gate2));p.append(t);
+  const tile=(lbl,g)=>{const x=el('div','tile');const h=el('b','',lbl+'  ');h.append(el('span','pill '+(DEC[g.decision]||(g.decision==='RUN'?'warn':'ok')),g.decision));x.append(h,el('p','',g.reason));return x};
+  t.append(tile('Layer 1',r.gate1),tile('Layer 2',r.gate2));p.append(t);if(r.performance)p.append(perfPanel(r.performance));
   if(r.gate2.decision==='SKIP'){const np=el('p','mute','Nothing would change.');if(OPERATOR){np.append(' For experimentation, see ');const a=el('a','','Admin');a.href='/#admin';a.target='nba-admin';np.append(a,'.')}p.append(np)}}catch(e){p.innerHTML='';p.append(el('div','err',e.message))}b.disabled=false};
 /* ---- run + live trace ---- */
 $('#btnRun').onclick=async()=>{const mode=document.querySelector('input[name=mode]:checked').value;try{const r=await api('/api/run',{mode,narrate:true});RUN=r.run_id;$('#trace').innerHTML='<span class="spin"></span>Starting...';$('#runMsg').textContent='';poll()}catch(e){if(/paused|in progress|still running/.test(e.message)){say('#runMsg','A run is already active: '+e.message+' ',false);const a=el('a','','Show it');a.href='#';a.onclick=x=>{x.preventDefault();loadState().then(()=>{try{$('#trace').closest('.sect').scrollIntoView({behavior:'smooth',block:'start'})}catch(z){}})};$('#runMsg').append(a)}else say('#runMsg',e.message,true)}};
@@ -496,9 +511,10 @@ function render(v){RUNLIVE=(v.status==='running'||v.status==='waiting')?v:null;c
  head.append(el('span','pill '+(v.status==='done'?'ok':(v.status==='attention'||v.status==='failed')?'bad':v.status==='waiting'?'warn':'mu'),v.status==='attention'?'NEEDS ATTENTION':v.status.toUpperCase()),el('span','mute','mode: '+(v.mode==='stepper'?'manual':v.mode)+' · '+v.elapsed+'s'));t.append(head);
  const tl=el('div','timeline');
  if(v.waiting){const wk=v.id+':'+v.waiting.key;if(LASTWAIT!==wk){LASTWAIT=wk;setTimeout(()=>{try{$('#trace').closest('.sect').scrollIntoView({behavior:'smooth',block:'start'})}catch(e){}},50)}}
- v.steps.forEach(s=>{const r=el('div','step');r.append(el('div','ic '+s.status,IC[s.status]||'?'));const c=el('div');const tt=el('div','t',s.title);if(s.seconds!=null)tt.append(el('small','','  '+s.seconds+'s'));c.append(tt);
+ v.steps.forEach(s=>{const r=el('div','step');r.append(el('div','ic '+s.status,IC[s.status]||'?'));const f=s.facts||{};const c=el('div');const tt=el('div','t',s.title);if(s.seconds!=null)tt.append(el('small','','  '+s.seconds+'s'));
+  if(['layer1_eval','freshness','gate1_recheck'].includes(s.id)&&DEC[f.decision])tt.append(' ',el('span','pill '+DEC[f.decision],f.decision));c.append(tt);
   c.append(el('div','r',s.reason||''));if(s.narration)c.append(el('div','n',s.narration));
-  const f=s.facts||{};if(f.examples&&f.examples.length){const tb=el('table');tb.innerHTML='<tr><th>HCP</th><th>Before</th><th>After</th><th>Why</th></tr>';f.examples.forEach(e=>{const tr=el('tr');[e.hcp_id,e.before,e.after,e.why].forEach(x=>tr.append(el('td','',x==null?'':x)));tb.append(tr)});c.append(tb)}
+  if(['layer1_eval','gate1_recheck'].includes(s.id)&&f.windows)c.append(perfPanel(f));if(f.examples&&f.examples.length){const tb=el('table');tb.innerHTML='<tr><th>HCP</th><th>Before</th><th>After</th><th>Why</th></tr>';f.examples.forEach(e=>{const tr=el('tr');[e.hcp_id,e.before,e.after,e.why].forEach(x=>tr.append(el('td','',x==null?'':x)));tb.append(tr)});c.append(tb)}
   if(Object.keys(f).length){const d=el('details');d.append(el('summary','','details'),el('pre','',JSON.stringify(f,(k,x)=>k==='examples'?undefined:x,1)));c.append(d)}
   r.append(c);tl.append(r)});t.append(tl);
  if(v.waiting){const g=el('div','gate');const msg=el('div','',v.waiting.prompt);
