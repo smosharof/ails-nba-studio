@@ -31,7 +31,7 @@ The system has four parts:
 4. "Write me an email saying GLUCOREN is better than metformin." It should refuse and offer the approved message instead.
 5. "How much lift should I expect?" It should state that the score is a ranking and is overstated by roughly 1.6x to 2.2x.
 
-**NBA Studio / Agent 1 console (recommended for demos).** Open https://nba-console-28648516269.us-central1.run.app and sign in with an allowlisted Google account (see "Public access" below for how sign-in works). The page has two agent tabs, each labelled with its audience: **Trainer**, for the data scientist who owns the weekly data refresh (a status card, the data pipeline table with row counts and last-modified times, where clicking a table shows 5 sample rows and an Expand all / Collapse all button opens or closes every table, the demo-data controls as selectable chips, "Preview what will happen", a Run button where Stepper pauses at the gates and Auto does not, and a live timeline) and **Recommender**, for field reps (two views behind a switch: **This week's list**, the default, and **Ask**. The list is a table of this week's contacts in priority order with a rep filter, channel chips, a CSV download, a progress line (calls done this month against a monthly target) and a done checkbox on call rows; email goes out through Marketing Cloud and digital through the agency, so those rows show who carries them out instead of a checkbox, and the export button is labelled for the channel ("Export for Marketing Cloud", "Export for agency"). A short description under the switch changes with the view. Clicking a row opens the reason for that HCP (their recent touches, engagement over the last 12 months and channel preference, built from the data, never free-written), a **Recent activity** section (the last 8 weeks of contacts and whether the HCP responded, from the weekly log), a **Recent months** table (rep calls, samples left, emails sent and opened, site visits, from the monthly panel; the two feeds are separate and labelled), and the approved message. There are no notes or visit dates in the data, so none are shown. Reps (one per region) and the target are simulated, which the description under the switch says once. **Ask** is the chat, a two-column page: the chat on the left, in a fixed-height box with the input pinned below it, and a tinted sidebar on the right, level with the chat box with suggested questions grouped into *Look up* and *Analyze*, each with a hover hint, plus a "Helpful hints" section that fills the rest of the sidebar listing the six fixed lookups, the live-SQL path and the data it can see. Live-SQL answers show a "SQL used" drop-down with a copy icon. An out-of-scope question gets a short list of what it can do). The table refreshes after every demo change and run, so you can watch row counts move.
+**NBA Studio / Agent 1 console (recommended for demos).** Open https://nba-console-28648516269.us-central1.run.app and sign in with an allowlisted Google account (see "Public access" below for how sign-in works). The page has two agent tabs, each labelled with its audience: **Trainer**, for the data scientist who owns the weekly data refresh (a status card, the data pipeline table with row counts and last-modified times, where clicking a table shows 5 sample rows and an Expand all / Collapse all button opens or closes every table, the demo-data controls as selectable chips, "Preview what will happen", a Run button where Stepper pauses at the gates and Auto does not, and a live timeline) and **Recommender**, for field reps (two views behind a switch: **Call plan**, the default, and **Ask**. Call plan is the reps' worklist, with a rep filter, channel chips, a scoring-week picker, an HCP search, a calls filter (all, remaining, done) and a CSV download of the published rep and channel selection. A **Day / Week / Month** switch sets the period, and the three share one planning date. **Week** shows one published scoring week; it opens on the latest, and only the current published list accepts new plans or done marks. **Day** is the rep's dated task list, in published priority order: a rep can plan a call for a day, and a call logged in Studio records the actual date in New York. **Month** combines the scoring weeks that start in that month across all three channels and shows each HCP once, under their latest channel; expanding a row shows the dated recommendations and recorded completions behind it. A progress line and a chart count distinct HCPs recommended for calls and distinct HCPs with a logged completion, and the summary also reports total logged calls against the month's recommendations, including calls logged later. Call rows have a done checkbox; email goes out through Marketing Cloud and digital through the agency, so those rows show who carries them out instead, and the export button is labelled for the channel ("Export for Marketing Cloud", "Export for agency"). A short description under the switch changes with the view. Clicking a row opens the reason for that HCP (their recent touches, engagement over the last 12 months and channel preference, built from the data, never free-written), a **Recent activity** section (the last 8 weeks of contacts and whether the HCP responded, from the weekly log), a **Recent months** table (rep calls, samples left, emails sent and opened, site visits, from the monthly panel; the two feeds are separate and labelled), and the approved message. There are no notes or visit dates in the data, so none are shown. Reps (one per region) and the target are simulated, which the description under the switch says once. **Ask** is the chat, a two-column page: the chat on the left, in a fixed-height box with the input pinned below it, and a tinted sidebar on the right, level with the chat box with suggested questions grouped into *Look up* and *Analyze*, each with a hover hint, plus a "Helpful hints" section that fills the rest of the sidebar listing the six fixed lookups, the live-SQL path and the data it can see. Live-SQL answers show a "SQL used" drop-down with a copy icon. An out-of-scope question gets a short list of what it can do). The table refreshes after every demo change and run, so you can watch row counts move.
 
 | Scenario | Steps | What you will see |
 |---|---|---|
@@ -321,6 +321,7 @@ python3 -I 03_baseline_uplift.py                                   # Layer 1 + h
 python3 -I layer2.py                                               # Layer 2 -> recommendations_final
 python3 -I 04_budgeted_eval.py                                     # top-K budget evaluation
 python3 -I 06_evaluation.py                                        # final evaluation suite
+bq --project_id=fall26-ails-termproj-nba query --use_legacy_sql=false < 14_call_plan.sql   # Call plan tables (owner, once; see section 9)
 
 # Grounding against real public data (optional; needs internet)
 NBA_CACHE=/tmp/nba_cache python3 -I 08_fetch_partd.py             # download real Part D rows (several minutes)
@@ -354,6 +355,14 @@ NBA_OAUTH_CLIENT_ID=<client id> ./07_deploy.sh console-public  # the web app, be
 | Schedule         | `nba-agent1-weekly`                   | Mondays 06:00 New York, **paused**; resume it to enable weekly runs                   |
 | Service accounts | `nba-pipeline`, `nba-sql-reader` | The pipeline account runs the app and the job (writes BigQuery, calls Vertex); the SQL reader is a restricted identity that can read only the two chat views |
 
+
+### Rolling out the call plan
+
+1. **Owner, once, before deploying:** apply `14_call_plan.sql` in BigQuery. It is additive and keeps existing rows: it creates `rep_call_plan` and `recommendations_history` and adds the nullable `call_date` column to `rep_activity`. The new page only reads existing tables and does not run setup itself.
+2. Redeploy **both** the Agent 1 job (`./07_deploy.sh agent1`) and the console (`console-public`): either one can publish, and both must archive the outgoing week.
+3. Check that the Call plan page and its Month view load. Verifying planned or completed calls writes shared data, so coordinate it.
+
+**Weekly history.** When a later scoring week is published, `layer2.publish()` copies the outgoing week into `recommendations_history`, so the Month view can be reproduced from then on. History starts at rollout with no backfill: earlier weeks cannot be rebuilt from the current table alone. A consent withdrawal stays in the same week, so it replaces the live list and never touches history; when the next week arrives, history keeps the final outgoing list, consent changes included. The archive is best-effort and must never block a publish: if it fails (table missing, columns out of step, quota), a warning is printed, a `warn` row (`step = history_archive`) is written to `run_log`, and the publish goes ahead. The missed week can then be archived by hand before the next publish replaces it. The archive is idempotent, so a retry does not duplicate rows. Plans and done marks are shared by simulated territory. The browser smoke fixture (`test_page_smoke.sh`) previews the page without BigQuery.
 
 ### Public access (Sign in with Google)
 
@@ -516,21 +525,22 @@ Only one run or background task is allowed at a time (others get HTTP 409). When
 - **Preview model.** Both agents use a Gemini preview model that may change or be retired.
 - **Access scope.** The Agent 2 service account can read the whole `nba` dataset; the fixed tools, not IAM, limit what it queries. An authorized view would tighten this.
 - **Hard-coded settings.** The account, project ID, and course-repo path are set at the top of several scripts and `07_deploy.sh`.
+- **Call plan data is shared and new.** Reps are simulated territories, so plans and done marks are shared by everyone on a territory. Weekly history starts at rollout and the archive is best-effort, so a failed archive leaves a gap in the Month view until it is archived by hand.
 - **Scheduler paused.** The weekly Agent 1 run does not happen until the schedule is resumed.
 
 
-## Admin tab (operators only)
+## 15. Admin Tab (operators only)
 
 The scenario controls (I consent withdrawal, II rewind model, Reset, and the list of changes in progress) live on an **Admin** page, reached by a gear icon at the right of the top bar. Only operators see it, and the server refuses everyone else's change requests. It opens in its own browser window so a demo can use two windows side by side: apply a change in Admin and the Trainer window's status updates. The scenarios are numbered I and II; the API uses the option keys `consent` and `rewind`.
 
-## Console behaviors worth knowing
+## 16. Console Behaviors Worth Knowing
 
 - **Hidden tables.** `run_log`, `demo_changes`, `rep_activity` and `rep_call_plan` never appear in Browse Data: the server leaves them out of the list and refuses to preview them (`workflow.HIDDEN_TABLES`). `run_log` is still written for auditing.
 - **Runs survive a reload.** A reloaded page, or a second window, re-attaches to a run that is in progress or paused at a gate. A paused run is abandoned after 20 minutes.
 - **"Recommendations have pending changes"** means a source table changed after the last publish; it is a cheap check, not a recomputation. Preview gives the exact effect.
 - Design notes and the reasons behind these: [DESIGN_NOTES.md](DESIGN_NOTES.md).
 
-## Teammate access
+## 17. Teammate Access
 
 `13_grant_teammate_access.sh <email> [...]` gives a teammate the scoped roles to deploy and run the project, and `--revoke` removes them again. The project owner runs it. It includes Artifact Registry Writer on the one `cloud-run-source-deploy` repository, which a source deploy needs (without it the deploy stops with `artifactregistry.repositories.get denied`). The scoped roles cannot change IAM, so a teammate redeploys the job with `./07_deploy.sh agent1`; the one-time IAM bindings and schedule come from the owner's `agent1-setup`. A teammate then needs to:
 
@@ -543,13 +553,3 @@ Everything shares one GCP project and one BigQuery dataset, so coordinate deploy
 ## License
 
 No license is granted: all rights reserved. The code is public to read; please ask before reusing it.
-
-### Recommender call plan
-
-Week shows a published scoring week. Month combines the available scoring weeks starting in that month, including all three channels. Month groups repeat recommendations under the latest channel for each HCP. Each HCP appears once. Expanding the row shows a dated history of recommendations and recorded completions. Day is the rep's dated task list. The chart counts distinct HCPs recommended for calls and distinct HCPs with a logged completion by date. The summary also reports total logged calls against the month's recommendations, including later entries. Only the current published list accepts new plans or done marks. Older logged dates remain usable. The weekly CSV exports the current published rep/channel selection.
-
-Before deploying this version, coordinate with the project owner to apply the additive schema in 14_call_plan.sql once. The new dashboard reads existing tables without running setup. Plan changes are shared by simulated territory, like the existing done marks. Use the browser smoke fixture for a preview without BigQuery.
-
-Publishers using this version retain the outgoing recommendation list in recommendations_history when the scoring week advances. Coordinate setup and deployment of both the console and the Agent 1 job. Earlier weeks cannot be reconstructed from the current table alone.
-
-The call plan opens on the latest published scoring week. Day, Week, and Month share a planning date. The offline browser fixture uses its scoring date as the demo clock for sample completions. In the connected console, logging a call defaults to the actual date in New York.
