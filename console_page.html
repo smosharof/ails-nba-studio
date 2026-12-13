@@ -157,7 +157,7 @@ table{border-collapse:collapse;width:100%;font-size:.8125rem;margin-top:8px}th,t
     </div>
     <div class="wk-tools"><div class="period-switch" role="group" aria-label="List period" id="period"><button type="button" value="day">Day</button><button type="button" value="week">Week</button><button type="button" value="month">Month</button></div>
 <label id="editionLabel">Scoring week <select id="edition"></select></label><label id="dateLabel">Planning date <input type="date" id="planDate"></label>
-<label>Find HCP <input id="findHcp" type="search" placeholder="HCP ID"></label>
+<label>Find HCP <input id="findHcp" type="search" placeholder="HCP name or ID"></label>
 <label id="statusLabel">Calls <select id="callStatus"><option value="all">All</option><option value="remaining">Remaining</option><option value="done">Done</option></select></label></div>
 <div id="wkProg"></div><div id="dashboard"></div><div id="filters"></div>
 <p id="feedback" role="status"></p>
@@ -212,7 +212,7 @@ const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=nu
 async function api(path,body){const o=body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)};
  const r=await fetch(path,o);if(r.status===401){location='/login';return new Promise(()=>{})}
  const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||('HTTP '+r.status));return j}
-function say(id,msg,bad){const e=$(id);e.textContent=msg;e.className=bad?'err':'mute'}
+function say(id,msg,bad){const e=$(id);e.textContent=nameIds(msg);e.className=bad?'err':'mute'}
 /* ---- safe mini markdown for chat answers (escape first, then format) ---- */
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function inl(s){return esc(s).replace(/\*\*(.+?)\*\*/g,'<strong>$1</strong>').replace(/`(.+?)`/g,'<code>$1</code>')}
@@ -279,6 +279,10 @@ function matchesPeriod(r){
  if(!r.final_channel)return false;
  return WK.period==='week'?r.week===selectedEdition():r.week.slice(0,7)===selectedDay().slice(0,7)}
 function keyOf(r){return r.hcp_id+'/'+r.week}
+const FIRST=['James','Mary','Robert','Patricia','John','Jennifer','Michael','Linda','David','Elizabeth','William','Barbara','Richard','Susan','Joseph','Jessica','Thomas','Sarah','Charles','Karen','Daniel','Nancy','Matthew','Lisa','Anthony','Betty','Mark','Margaret','Donald','Sandra','Steven','Ashley','Paul','Kimberly','Andrew','Emily','Joshua','Donna','Kenneth','Michelle','Kevin','Carol','Brian','Amanda','Edward','Melissa','Ronald','Deborah','George','Stephanie','Timothy','Rebecca','Jason','Laura','Jeffrey','Sharon','Ryan','Cynthia','Jacob','Kathleen','Gary','Amy','Nicholas','Angela','Eric','Shirley','Jonathan','Anna','Stephen','Brenda','Larry','Pamela','Justin','Nicole','Scott','Ruth','Brandon','Katherine','Benjamin','Samantha','Samuel','Christine','Gregory','Catherine','Alexander','Virginia','Frank','Debra','Raymond','Rachel','Patrick','Janet','Jack','Emma','Dennis','Maria','Jerry','Heather','Tyler','Diane','Aaron','Olivia','Henry','Priya','Wei','Omar','Ravi'],LAST=['Smith','Johnson','Williams','Brown','Jones','Garcia','Miller','Davis','Rodriguez','Martinez','Hernandez','Lopez','Gonzalez','Wilson','Anderson','Thomas','Taylor','Moore','Jackson','Martin','Lee','Perez','Thompson','White','Harris','Sanchez','Clark','Ramirez','Lewis','Robinson','Walker','Young','Allen','King','Wright','Scott','Torres','Nguyen','Hill','Flores','Green','Adams','Nelson','Baker','Hall','Rivera','Campbell','Mitchell','Carter','Roberts','Gomez','Phillips','Evans','Turner','Diaz','Parker','Cruz','Edwards','Collins','Reyes','Stewart','Morris','Morales','Murphy','Cook','Rogers','Gutierrez','Ortiz','Morgan','Cooper','Peterson','Bailey','Reed','Kelly','Howard','Ramos','Kim','Cox','Ward','Richardson','Watson','Brooks','Chavez','Wood','James','Bennett','Gray','Mendoza','Ruiz','Hughes','Price','Alvarez','Castillo','Sanders','Patel','Myers','Long','Ross','Foster','Shah','Chen','Khan','Singh','Okafor'];
+function hcpName(id){if(id==null||id==='')return '';let h=0;for(const c of String(id))h=(Math.imul(h,31)+c.charCodeAt(0))>>>0;return FIRST[h%FIRST.length]+' '+LAST[(h>>>8)%LAST.length]}
+function matchesHcp(r,term){return (r.hcp_id+' '+hcpName(r.hcp_id)).toUpperCase().includes(term)}
+const nameIds=m=>typeof m==='string'?m.replace(/H\d{4,8}/g,hcpName):m;
 function monthGroups(rows){
  const byHcp=new Map();
  for(const r of rows){
@@ -290,7 +294,7 @@ function monthGroups(rows){
 }
 function matchesChannel(r){return WK.channel==='all'||(r.final_channel||'call')===WK.channel}
 function applyFilters(rows,ignoreStatus=false){const term=$('#findHcp').value.trim().toUpperCase(),status=$('#callStatus').value;
- return rows.filter(r=>matchesChannel(r)&&r.hcp_id.includes(term)&&(!WK.specialty||(r.specialty||'Unspecified')===WK.specialty)&&(!WK.alternative||r.substituted_from)
+ return rows.filter(r=>matchesChannel(r)&&matchesHcp(r,term)&&(!WK.specialty||(r.specialty||'Unspecified')===WK.specialty)&&(!WK.alternative||r.substituted_from)
  &&(ignoreStatus||WK.channel!=='call'||status==='all'||(status==='done')===!!r.completed))}
 function monthChart(){
  const e=$('#wkProg');e.replaceChildren();if(WK.channel!=='call'&&!(WK.channel==='all'&&WK.period!=='week'))return;
@@ -395,9 +399,9 @@ function wkRender(){
  const showPlan=['all','call'].includes(WK.channel);
  ;['Status','Rank','HCP','Channel','Specialty','Rep','What to know',...(showPlan?['Planned']:[]),'Details'].forEach(v=>head.append(el('th','',v)));const tb=t.createTBody();
  filtered.slice(0,WK.limit).forEach(r=>{const tr=tb.insertRow();tr.className='rw';const status=tr.insertCell();status.className='ck';
- if(r.final_channel==='call'&&r.is_current){const cb=el('input');cb.type='checkbox';cb.checked=!!r.completed;cb.setAttribute('aria-label','Mark '+r.hcp_id+' done');cb.onchange=()=>{cb.disabled=true;updateCall(r,cb.checked,recordingDay())};status.append(cb);if(WK.undo?.key===keyOf(r))status.append(undoButton(r))}
+ if(r.final_channel==='call'&&r.is_current){const cb=el('input');cb.type='checkbox';cb.checked=!!r.completed;cb.setAttribute('aria-label','Mark '+hcpName(r.hcp_id)+' done');cb.onchange=()=>{cb.disabled=true;updateCall(r,cb.checked,recordingDay())};status.append(cb);if(WK.undo?.key===keyOf(r))status.append(undoButton(r))}
  else status.textContent=r.completed?'Completed':r.final_channel&&!r.is_current?'Earlier this month':!r.final_channel?'Earlier plan':r.final_channel==='email'?'Marketing Cloud':'Agency';
- tr.append(el('td','num',r.priority_rank||'-'));const id=tr.insertCell();id.className='id';id.textContent=r.hcp_id;
+ tr.append(el('td','num',r.priority_rank||'-'));const id=tr.insertCell();id.className='id';id.append(hcpName(r.hcp_id),el('small','',r.hcp_id));
  const history=historyByHcp.get(r.hcp_id);
  if(history){
  if(r.completed)status.append(el('small','plan-date','Call logged '+raDay(r.completed)));
@@ -413,7 +417,7 @@ function wkRender(){
  }
  for(const v of [r.final_channel||'call (historical)',r.specialty||'Unspecified',r.rep,context,...(showPlan?[r.planned||'—']:[])])tr.append(el('td','',v));
  const toggle=button(WK.open.has(keyOf(r))?'\u25be':'\u25b8',()=>{const k=keyOf(r);if(WK.open.has(k))WK.open.delete(k);else WK.open.add(k);wkRender()});
- toggle.setAttribute('aria-label','Details for '+r.hcp_id);toggle.setAttribute('aria-expanded',String(WK.open.has(keyOf(r))));tr.insertCell().append(toggle);
+ toggle.setAttribute('aria-label','Details for '+hcpName(r.hcp_id));toggle.setAttribute('aria-expanded',String(WK.open.has(keyOf(r))));tr.insertCell().append(toggle);
  tr.onclick=ev=>{if(!ev.target.closest('input,button'))toggle.click()};
  if(WK.open.has(keyOf(r))){const cell=tb.insertRow().insertCell();cell.colSpan=showPlan?9:8;const box=el('div','wk-ex');detail(r,box,history);cell.append(box)}});
  if(filtered.length)body.append(t);
@@ -423,10 +427,10 @@ function wkRender(){
  else if(WK.period==='day'&&!rows.length)empty='No calls planned or completed for this day.';
  body.append(el('p','mute',empty))}
  const last=WK.undo&&WK.rows.find(r=>keyOf(r)===WK.undo.key);
- if(last&&WK.channel==='call'&&!filtered.slice(0,WK.limit).includes(last)){const notice=el('p','',last.hcp_id+(last.completed?' marked done.':' reopened.'));notice.append(undoButton(last));body.append(notice)}
+ if(last&&WK.channel==='call'&&!filtered.slice(0,WK.limit).includes(last)){const notice=el('p','',hcpName(last.hcp_id)+(last.completed?' marked done.':' reopened.'));notice.append(undoButton(last));body.append(notice)}
  if(filtered.length>WK.limit)body.append(button('Show more',()=>{WK.limit+=25;wkRender()}));
- if(WK.period==='day'&&selectedEdition()===currentEdition()&&['call','all'].includes(WK.channel)){const suggestions=$('#callStatus').value==='done'?[]:WK.rows.filter(r=>r.is_current&&r.final_channel==='call'&&!r.planned&&!r.completed&&!matchesDate(r.reopened_day)&&r.hcp_id.includes($('#findHcp').value.trim().toUpperCase())).slice(0,3);
- if(suggestions.length){body.append(el('h4','','Suggested from the weekly list'));suggestions.forEach(r=>body.append(button('Plan '+r.hcp_id+' for '+day,()=>schedule(r,day))))}}
+ if(WK.period==='day'&&selectedEdition()===currentEdition()&&['call','all'].includes(WK.channel)){const suggestions=$('#callStatus').value==='done'?[]:WK.rows.filter(r=>r.is_current&&r.final_channel==='call'&&!r.planned&&!r.completed&&!matchesDate(r.reopened_day)&&matchesHcp(r,$('#findHcp').value.trim().toUpperCase())).slice(0,3);
+ if(suggestions.length){body.append(el('h4','','Suggested from the weekly list'));suggestions.forEach(r=>body.append(button('Plan '+hcpName(r.hcp_id)+' for '+day,()=>schedule(r,day))))}}
  $('#wkNote').textContent='Showing '+Math.min(WK.limit,filtered.length)+' of '+filtered.length+(groups?' HCPs.':' contacts.');
 }
 async function loadWeek(quiet=false){const serial=++WK.serial;try{const data=await api('/api/call-plan?rep='+encodeURIComponent(WK.rep));if(serial!==WK.serial)return;
@@ -449,7 +453,7 @@ async function loadState(quiet){try{const s=await api('/api/state');setOperator(
  const f=el('div','facts');[['Model',st.layer1_model_version],['Trained through',st.model_cutoff],['Latest outcomes',st.latest_outcome_week],
   ['Published contacts',p.contacts+'  ('+p.call+' call · '+p.email+' email · '+p.digital+' digital)'],['Compliance',p.compliance_failures+' failures'+(p.withheld?' · '+p.withheld+' withheld':'')]]
   .forEach(([k,v])=>{const x=el('div','fact');x.append(el('span','',k),el('b','',v));f.append(x)});c.append(f);
- const dm=s.demo,bits=dm.changes.map(x=>rom(x.option)+(x.hcp_id&&x.hcp_id!=='-'?' '+x.hcp_id:''));
+ const dm=s.demo,bits=dm.changes.map(x=>rom(x.option)+(x.hcp_id&&x.hcp_id!=='-'?' '+hcpName(x.hcp_id):''));
  $('#active').textContent=bits.length?'Changes in progress: '+bits.join(', '):'No changes in progress (production data).';if(bits.length){const nt=el('div','demoNote','Changes in progress: '+bits.join(', ')+'. ');if(OPERATOR){const a=el('a','','Manage in Admin');a.href='/#admin';a.target='nba-admin';nt.append(a)}c.append(nt)}chrome()}catch(e){if(quiet===true&&$('#status .facts'))return;$('#status').textContent='Could not load status: '+e.message}}
 /* ---- demo options (chips) ---- */
 function chipGroup(items,key,onPick){const g=el('div','chips');items.forEach(it=>{const c=el('button','chip'+(SEL[key]===it.value?' selected':''),it.label);c.type='button';
@@ -458,7 +462,7 @@ const ROMAN={consent:'I',rewind:'II'};const rom=k=>ROMAN[k]||k;
 async function loadOpts(quiet){try{OPTS=await api('/api/options');const g=$('#opts');g.innerHTML='';
  const card=(k,o,chips,label,extra)=>{const c=el('div','opt');const h=el('h3','',o.title);h.append(el('span','pill blue',o.layer));c.append(h,el('p','',o.what),el('p','expect','Expect: '+o.expect),chips);if(extra)c.append(extra);
   const b=el('button','btn btn--secondary btn--outline btn--sm',label||'Apply');b.onclick=()=>inject(k,b);c.append(b);g.append(c)};
- const cand=a=>a.map(x=>({value:x.hcp_id,label:x.hcp_id+' · rank '+x.priority_rank+' · '+x.segment}));
+ const cand=a=>a.map(x=>({value:x.hcp_id,label:hcpName(x.hcp_id)+' · rank '+x.priority_rank+' · '+x.segment}));
  if(!SEL.consent||!OPTS.consent.candidates.some(x=>x.hcp_id===SEL.consent))SEL.consent=OPTS.consent.candidates[0]&&OPTS.consent.candidates[0].hcp_id;
  card('consent',OPTS.consent,chipGroup(cand(OPTS.consent.candidates),'consent'));
  const cut=el('p','mute');const upd=()=>{const x=OPTS.rewind.choices.find(y=>y.weeks_back===SEL.rewind);cut.textContent=x?'Model would be trained only through '+x.model_cutoff+'. Gate 1: '+x.gate1+'.':''};
@@ -469,8 +473,8 @@ async function inject(k,btn){$('#injPanel').textContent='';const body={option:k}
 function showCompare(r){const p=$('#injPanel');p.textContent='';if(!r||!r.layer1||!r.layer2)return;const a=r.layer1,b=r.layer2;
  const col=(t,sub,ls)=>{const c=el('div','cmpcol');c.append(el('h4','',t),el('p','cmpsub',sub));ls.forEach(x=>{if(x)c.append(el('p','',x))});return c};
  const w=el('div','cmp');
- w.append(col('Layer 1: the model','Did not change',['Model version '+a.model_version+', unchanged',a.hcps_changed+' of '+a.total.toLocaleString()+' HCPs differ','Still prefers '+a.model_channel+' for '+r.hcp_id,'No retraining, no feature rebuild']),
-  col('Layer 2: the rules','Republished in '+r.seconds+' seconds',[r.hcp_id+': '+b.before+' to '+b.after,b.reason,b.hcps_changed+' HCP'+(b.hcps_changed===1?'':'s')+' changed in total']));
+ w.append(col('Layer 1: the model','Did not change',['Model version '+a.model_version+', unchanged',a.hcps_changed+' of '+a.total.toLocaleString()+' HCPs differ','Still prefers '+a.model_channel+' for '+hcpName(r.hcp_id),'No retraining, no feature rebuild']),
+  col('Layer 2: the rules','Republished in '+r.seconds+' seconds',[hcpName(r.hcp_id)+': '+b.before+' to '+b.after,b.reason,b.hcps_changed+' HCP'+(b.hcps_changed===1?'':'s')+' changed in total']));
  p.append(w)}
 async function waitTask(id){say('#injMsg','Working...');for(;;){const t=await api('/api/task/'+id);if(t.status==='done'){say('#injMsg',(t.summary&&t.summary.summary)||'Done.');showCompare(t.summary);return}
  if(t.status==='failed')throw new Error(t.error);if(t.step)say('#injMsg','Working: '+t.step+'...');await new Promise(r=>setTimeout(r,1000))}}
@@ -498,7 +502,7 @@ function render(v){RUNLIVE=(v.status==='running'||v.status==='waiting')?v:null;c
  if(v.waiting){const wk=v.id+':'+v.waiting.key;if(LASTWAIT!==wk){LASTWAIT=wk;setTimeout(()=>{try{$('#trace').closest('.sect').scrollIntoView({behavior:'smooth',block:'start'})}catch(e){}},50)}}
  v.steps.forEach(s=>{const r=el('div','step');r.append(el('div','ic '+s.status,IC[s.status]||'?'));const c=el('div');const tt=el('div','t',s.title);if(s.seconds!=null)tt.append(el('small','','  '+s.seconds+'s'));c.append(tt);
   c.append(el('div','r',s.reason||''));if(s.narration)c.append(el('div','n',s.narration));
-  const f=s.facts||{};if(f.examples&&f.examples.length){const tb=el('table');tb.innerHTML='<tr><th>HCP</th><th>Before</th><th>After</th><th>Why</th></tr>';f.examples.forEach(e=>{const tr=el('tr');[e.hcp_id,e.before,e.after,e.why].forEach(x=>tr.append(el('td','',x==null?'':x)));tb.append(tr)});c.append(tb)}
+  const f=s.facts||{};if(f.examples&&f.examples.length){const tb=el('table');tb.innerHTML='<tr><th>HCP</th><th>Before</th><th>After</th><th>Why</th></tr>';f.examples.forEach(e=>{const tr=el('tr');[hcpName(e.hcp_id),e.before,e.after,e.why].forEach(x=>tr.append(el('td','',x==null?'':x)));tb.append(tr)});c.append(tb)}
   if(Object.keys(f).length){const d=el('details');d.append(el('summary','','details'),el('pre','',JSON.stringify(f,(k,x)=>k==='examples'?undefined:x,1)));c.append(d)}
   r.append(c);tl.append(r)});t.append(tl);
  if(v.waiting){const g=el('div','gate');const msg=el('div','',v.waiting.prompt);
