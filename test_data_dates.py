@@ -147,8 +147,8 @@ def main():
 
     # the page shows it: list header, each opened reason, and under chat answers
     page = open("console_page.html").read()
-    check("the list shows the dates above the table", 'id="wkAsOf"' in page and "d.data_as_of" in page)
-    check("the list says how current the data is", "'How current this data is'" in page)
+    check("the list shows the dates above the table", 'id="wkAsOf"' in page and "WK.asof=data.dates" in page)
+    check("the list says how current the data is", "'How current is this data?'" in page)
     check("chat answers show the dates when given", "r.data_as_of" in page)
     check("the page says refresh rates are the planned schedule", "planned" in page and "refresh" in page)
     print(f"\n{PASSES} checks passed, {len(FAILS)} failed")
