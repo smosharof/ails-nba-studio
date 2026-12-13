@@ -4,7 +4,7 @@ Each kind of data runs on its own clock, so the fast ones are never held back by
   - outreach (calls, emails, digital touches): the latest week of contacts, whether or not its results are in
   - digital engagement (email opens, site visits): the last 12 months up to the latest month that has them
   - prescribing outcomes: the latest week whose prescription results have arrived (they trail the contacts)
-  - the priority order: the model's training cutoff, which moves only when enough results arrive (Gate 1)
+  - the priority order: the model's training cutoff, which moves only when measured performance drops (Gate 1)
 This module reads those dates from the tables (nothing is typed in) and pairs each with how often the source
 refreshes, so the rep's list, the CSV and the chat all show the same line from one place. It also owns the engagement
 window, so Layer 2's reasons and the dates shown here cannot drift apart.
@@ -22,7 +22,6 @@ import sys
 
 import common
 
-RETRAIN_AFTER_WEEKS = 2      # must equal workflow.MIN_NEW_WEEKS (Gate 1); test_data_dates.py checks
 ENGAGEMENT_MONTHS = 12       # how far back the reasons look for email opens and site visits
 
 # Engagement follows its own latest month, not the prescription date or a fixed year. month is stored as 'YYYY-MM'.
@@ -92,7 +91,7 @@ def as_of():
              "period": f"For contacts up to {_day(r['outcomes_to'])}" if r["outcomes_to"] else "date unknown",
              "refresh": "Updated weekly, arrive after contacts"},
             {"source": "Priority order", "period": _model(r["mv"]),
-             "refresh": f"Refreshed when {RETRAIN_AFTER_WEEKS} new weeks of results arrive"},
+             "refresh": "Retrained when measured performance drops"},
         ]
     except Exception as e:     # query failed, came back empty or malformed: say so rather than break the list or the chat
         print(f"data_dates: dates unavailable: {e!r}", file=sys.stderr)

@@ -72,6 +72,7 @@ def main():
     console.demo.active_changes = lambda: {"changes": []}
     console.demo.options = lambda: {"consent": {}}
     console.demo.reset = lambda: calls.append("reset") or {"summary": "ok"}
+    console.demo.simulate_performance = lambda scenario: calls.append(f"simulate {scenario}") or {"summary": "ok"}
     console.demo.inject_consent_withdrawal = lambda h, say=None: (say and say("Recomputing Layer 2")) or calls.append(f"inject {h}") or {"summary": "ok"}
     def _preview(name):
         if name != "features":
@@ -147,6 +148,14 @@ def main():
     check("operator: a consent withdrawal is accepted and runs as a task", c == 202 and "inject H100001" in calls, c)
     check("the task reports the stage it reached, for the page to show", [t["step"] for t in console.TASKS.values()] == ["Recomputing Layer 2"], [t.get("step") for t in console.TASKS.values()])
     console.TASKS.clear()
+    c, _, _ = req(base, "/api/inject", "POST", {"option": "simulate", "scenario": "degraded"}, good); time.sleep(0.6)
+    check("operator: a simulated performance scenario is accepted and runs as a task", c == 202 and "simulate degraded" in calls, c)
+    console.TASKS.clear()
+    n_sim = len(calls)
+    c, _, _ = req(base, "/api/inject", "POST", {"option": "simulate", "scenario": "evil"}, good)
+    check("an unknown scenario is a 400 and runs nothing", c == 400 and len(calls) == n_sim, c)
+    c, _, _ = req(base, "/api/inject", "POST", {"option": "simulate"}, good)
+    check("a missing scenario is a 400", c == 400, c)
     check("every change is audited with the user's email", ("member2@example.edu", "inject", {"option": "consent", "hcp_id": "H100001"}) in audits, audits)
     c, _, _ = req(base, "/api/run", "POST", {"mode": "evil"}, good); check("run mode is validated (400)", c == 400, c)
     c, _, _ = req(base, "/api/run", "POST", {"mode": "stepper"}, good); check("valid run starts", c == 202, c)
@@ -165,6 +174,7 @@ def main():
     env(port, operators="member2@example.edu")
     viewer = ck("viewer@example.com")
     check("viewer can read state", req(base, "/api/state", headers=viewer)[0] == 200)
+    check("state carries the performance rule, not a week count", '"rules": {"window_weeks": 2, "min_window_rows": 500, "breach_ratio": 0.5, "required_windows": 2}' in req(base, "/api/state", headers=good)[2], req(base, "/api/state", headers=good)[2][-300:])
     check("state tells a viewer they are NOT an operator", '"operator": false' in req(base, "/api/state", headers=viewer)[2])
     check("state tells an operator they are", '"operator": true' in req(base, "/api/state", headers=good)[2])
     check("state carries the recommendations status", '"recs": {"status": "pending"' in req(base, "/api/state", headers=good)[2])
@@ -176,6 +186,8 @@ def main():
     del console.RUNS["rtest"]
     check("viewer can load the page", req(base, "/", headers=viewer)[0] == 200)
     n0 = len(calls)
+    c, _, b = req(base, "/api/inject", "POST", {"option": "simulate", "scenario": "healthy"}, viewer)
+    check("viewer cannot simulate performance", c == 403, c)
     for pth in ("/api/reset", "/api/preview", "/api/inject", "/api/run"):
         c, _, b = req(base, pth, "POST", {"option": "consent", "hcp_id": "H100001"}, viewer)
         check(f"viewer cannot change anything: POST {pth}", c == 403 and "view" in b, (c, b[:60]))

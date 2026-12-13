@@ -2,9 +2,9 @@
 """Agent 1 Console: a small web UI to demo the workflow (private; reach it through the Cloud Run proxy).
 
   * shows data freshness and what is published
-  * applies reversible demo changes to the source data (consent withdrawal, rewind the model) and resets them
+  * applies reversible demo changes (consent withdrawal, rewind the model, simulate model performance) and resets them
   * gives field reps this week's contact list, a CSV of it, and a way to mark contacts done (fieldview.py)
-  * previews what the next run will do (both gates, dry run, nothing published)
+  * previews what the next run will do (model evaluation and both gates, dry run, nothing published)
   * runs Agent 1 in 'stepper' mode (pauses at the gates) or 'auto' mode, with a live trace
 
 Standard-library HTTP server; the work is done by workflow.py, demo.py and fieldview.py.
@@ -25,6 +25,7 @@ import agent2  # noqa: E402  (the chat: fixed, validated, read-only queries)
 import common  # noqa: E402
 import demo  # noqa: E402
 import fieldview  # noqa: E402
+import performance  # noqa: E402
 import webauth  # noqa: E402
 import workflow  # noqa: E402
 
@@ -71,13 +72,17 @@ def _active_run():
     return None
 
 
+RULES = {"window_weeks": performance.WINDOW_WEEKS, "min_window_rows": performance.MIN_WINDOW_ROWS,
+         "breach_ratio": performance.BREACH_RATIO, "required_windows": performance.REQUIRED_BREACHES}
+
+
 def api_state(user=None):
     st = workflow.get_state()
     # May this person change things? (The server enforces it on every change-making route; this only lets the page
     # show or hide the Admin tab.)
     operator = (not REQUIRE_LOGIN) or webauth.is_operator(user)
     return {"state": st, "published": workflow.snapshot(), "demo": demo.active_changes(),
-            "busy": _busy(), "active_run": _active_run(), "recs": workflow.recs_freshness(), "rules": {"min_new_weeks": workflow.MIN_NEW_WEEKS}, "operator": bool(operator)}
+            "busy": _busy(), "active_run": _active_run(), "recs": workflow.recs_freshness(), "rules": RULES, "operator": bool(operator)}
 
 
 def api_inject(body):
@@ -94,6 +99,14 @@ def api_inject(body):
             return 409, {"error": why}
         wb = int(body.get("weeks_back", 4))
         return 202, {"task": _task("rewind the model", lambda: demo.rewind_model(wb))}
+    if opt == "simulate":
+        scenario = body.get("scenario")
+        if scenario not in performance.SCENARIOS:
+            return 400, {"error": "unknown scenario"}
+        why = _busy()
+        if why:
+            return 409, {"error": why}
+        return 202, {"task": _task("simulate model performance", lambda: demo.simulate_performance(scenario))}
     return 400, {"error": "unknown option"}
 
 

@@ -45,13 +45,13 @@ def main():
     check("engagement: the 12 months the reason averages over", e["period"] == "Last 12 months, Jul 2025 to Jun 2026" and e["refresh"] == "Updated monthly", e)
     check("prescription results: the last week with results, and that they arrive after contacts",
           x["period"] == "For contacts up to Jun 29, 2026" and x["refresh"] == "Updated weekly, arrive after contacts", x)
-    check("priority order: the model's outcome cutoff and the retrain rule, in a rep's words", r["period"] == "Based on results up to Jun 29, 2026"
-          and r["refresh"] == "Refreshed when 2 new weeks of results arrive", r)
+    check("priority order: the model's outcome cutoff and when it is retrained, in a rep's words", r["period"] == "Based on results up to Jun 29, 2026"
+          and r["refresh"] == "Retrained when measured performance drops", r)
     check("the line joins every source with its period and refresh", a["line"] ==
           "Your recent contacts (calls, emails, digital): Last 4 weeks, up to Jun 29, 2026 (updated weekly) · "
           "Email opens and website visits: Last 12 months, Jul 2025 to Jun 2026 (updated monthly) · "
           "Prescription results: For contacts up to Jun 29, 2026 (updated weekly, arrive after contacts) · "
-          "Priority order: Based on results up to Jun 29, 2026 (refreshed when 2 new weeks of results arrive)", a["line"])
+          "Priority order: Based on results up to Jun 29, 2026 (retrained when measured performance drops)", a["line"])
 
     # the query reads the same data the reasons were built from
     q = sqls[0]
@@ -68,7 +68,8 @@ def main():
     src = open("layer2.py").read()
     check("Layer 2 averages engagement over the same window", "data_dates.ENGAGEMENT_WINDOW" in src)
     import workflow
-    check("the retrain rule matches Gate 1", dd.RETRAIN_AFTER_WEEKS == workflow.MIN_NEW_WEEKS, (dd.RETRAIN_AFTER_WEEKS, workflow.MIN_NEW_WEEKS))
+    check("no week-count retrain rule is claimed any more: Gate 1 retrains on measured performance",
+          not hasattr(dd, "RETRAIN_AFTER_WEEKS") and not hasattr(workflow, "MIN_NEW_WEEKS"))
 
     # each clock moves on its own: contacts ahead of results, engagement on its own month, model behind both
     stub([{"touches_to": "2026-07-06", "outcomes_to": "2026-06-22", "eng_from": "2025-08", "eng_to": "2026-07", "mv": "v4-thru-2026-06-15"}])
