@@ -1,3 +1,4 @@
-# The repository owner reviews every change. Branch protection on main requires a review from the code owner,
-# so a teammate's approval alone cannot merge a pull request.
-* @smosharof
+# Code owners. Branch protection on main requires one approving review from a code owner, and any one of the
+# owners listed below can give it. Nobody can approve their own pull request, so every change still needs a
+# second person's review before it can be merged.
+* @smosharof @amorsi1 @pranavjain20 @RadhyaAggarwal
